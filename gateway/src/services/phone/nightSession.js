@@ -82,7 +82,11 @@ export function nightControls({now,alive,openMedia,releaseMedia,emit,replyToWake
         context.health=health;
         if(wake.kind==='morning')context.sleepReportEndedAt=new Date(checked.sleepEndedAt).toISOString();
         if(!alive(s)||!s.listener||s.ending||s.suspending||s.muted)throw Error('phone_stale');
-        if(wake.kind==='morning' && !(await readEffectiveWakeupSettings()).enabled)throw Error('phone_morning_unavailable');
+        if(wake.kind==='morning'){
+          if(!(await readEffectiveWakeupSettings()).enabled)throw Error('phone_morning_unavailable');
+          payload.at=new Date(now()).toISOString();
+          payload.expectedSleepEnd=checked.sleepEndedAt;
+        }
         s.call=await phoneStore({...payload,op:'nightResume'});
         if(!alive(s)||!s.listener||s.ending||s.suspending||s.muted)throw Error('phone_stale');
         s.audioSequence=0;s.captureMs=payload.atMs;s.segmentStart=payload.atMs;s.deviceClosing=false;s.lastMediaAt=undefined;

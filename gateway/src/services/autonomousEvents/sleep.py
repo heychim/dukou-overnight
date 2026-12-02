@@ -63,7 +63,8 @@ def observe(db, payload, register):
     armed = state.get("armed_at") if state.get("readable") else None
     if not readable:
         if morning_voice.exists(db):
-            db.execute("UPDATE night_morning_voice SET state='expired' WHERE state='pending'")
+            db.execute("""UPDATE night_morning_voice SET state=CASE state WHEN 'pending' THEN 'expired' ELSE 'withdrawn' END
+                WHERE state IN ('pending','claimed')""")
         if exists(db,"night_health"):
             db.execute("DELETE FROM night_health")
             for old in db.execute("SELECT id,facts_json,matched_json FROM autonomous_events WHERE source='overnight'").fetchall():

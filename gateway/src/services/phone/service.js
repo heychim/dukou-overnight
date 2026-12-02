@@ -77,17 +77,27 @@ export function createPhoneService({provider,reply=phoneReply,now=Date.now,train
     s.pending=null;s.playing=false;clearTimeout(s.pauseTimer);
     s.call=await phoneStore({op:'interrupt',id:s.call.id});publish(s,{type:'interrupt',generation:s.call.generation});s.lastActivity=now();
   }
-  async function speak(s,text,g,signal,morning=false){
+  async function morningReportCurrent(s,endedAt){
+    if(!(await readEffectiveWakeupSettings()).enabled)return false;
+    const report=await nightRecordStore('voice-morning-claimed',{callId:s.call.id,at:new Date(now()).toISOString()});
+    return report.sleepEndedAt===Date.parse(endedAt);
+  }
+  async function speak(s,text,g,signal,morningEnd){
     if(!alive(s,g)||signal.aborted)return;
     const utterance=++s.utterance;
     const pending=new Map();s.pending=pending;
+    let checkFirstAudio=Boolean(morningEnd);
     s.playing=true;publish(s,{type:'state',call:snapshot(s)});
     try{for await(const chunk of provider.speak(text,signal)){
       // Current chunk plus two ahead. Playback receipts still own persistence,
       // but no longer force a network round trip between every pair of chunks.
       while(pending.size>=3&&!signal.aborted)await pending.values().next().value.done;
       if(!alive(s,g)||signal.aborted)return;
-      const segment=(morning?'morning.':'')+randomUUID();
+      if(checkFirstAudio){
+        if(!await morningReportCurrent(s,morningEnd) || !alive(s,g) || signal.aborted || s.accepting)return;
+        checkFirstAudio=false;
+      }
+      const segment=(morningEnd?'morning.':'')+randomUUID();
       const score=[];for(let at=0;at<chunk.pcm.length;at+=6400){const end=Math.min(at+6400,chunk.pcm.length);let sum=0;for(let i=at;i<end;i+=2)sum+=(chunk.pcm.readInt16LE(i)/32768)**2;score.push({at:end/32,volume:Math.sqrt(sum/((end-at)/2))});}
       await phoneStore({op:'stage',id:s.call.id,generation:g,segment,text:chunk.text,ends:chunk.ends,duration:chunk.duration,score});
       if(!alive(s,g)||signal.aborted)return;
@@ -216,24 +226,31 @@ export function createPhoneService({provider,reply=phoneReply,now=Date.now,train
   }
   function enqueue(s,work){s.queue=s.queue.then(work).catch(()=>mediaFailure(s));return s.queue;}
   function receive(s,input){
-    const turn={deviceGeneration:localDeviceManager.phoneGeneration,mediaEpoch:s.mediaEpoch,...input};
+    const beforeMorningAudio=Boolean(s.morningController && !heardMorningGreeting(s.call));
+    const turn={deviceGeneration:localDeviceManager.phoneGeneration,mediaEpoch:s.mediaEpoch,beforeMorningAudio,...input};
     s.accepting=(s.accepting||0)+1;
     const work=s.ingress.then(()=>acceptText(s,turn)).finally(()=>{s.accepting--;});s.ingress=work.catch(()=>{});return work;
   }
-  async function acceptText(s,{text,segment,start,end:stop,cues=[],score=[],deviceGeneration,mediaEpoch}){
+  async function acceptText(s,{text,segment,start,end:stop,cues=[],score=[],deviceGeneration,mediaEpoch,beforeMorningAudio}){
     if(!alive(s)||s.suspending||s.call.overnight?.phase==='watch'||mediaEpoch!==s.mediaEpoch && s.call.overnight)throw Error('phone_closed');
     const result=await phoneStore({op:'user',id:s.call.id,segment,text,start,end:stop,score,description:cues[0] || ''});
     if(result.outcome==='replayed')return result;
     await refresh(s);
     if(s.hangingUp||s.suspending||s.call.overnight?.phase==='watch')return result;
-    if((s.playing||s.busy)&&isBackchannel(text)){publish(s,{type:'resume'});return result;}
+    if(!beforeMorningAudio && (s.playing||s.busy)&&isBackchannel(text)){publish(s,{type:'resume'});return result;}
     // Cancel immediately, before joining the queue that may still be waiting on the old LLM.
     await interrupt(s);const g=s.call.generation;
     void enqueue(s,async()=>{
       if(s.hangingUp||!alive(s,g))return;const c=new AbortController();s.abort=c;s.busy=true;publish(s,{type:'state',call:snapshot(s)});
       try{
         const latest=s.call.lines.find(l=>l.id===segment), handover=s.nightHandoff;
-        const textOut=await reply({call:s.call,settings:s.settings,nightContext:handover?.context,userMessage:{id:latest.message_id,window_tag:s.call.window_tag,role:'user',content:text,created_at:latest.created_at,sound_observation:latest.description},cues:s.sounds?.takeCues(),signal:c.signal,owner:owner(s,deviceGeneration,mediaEpoch,segment)});
+        let nightContext=handover?.context;
+        if(nightContext?.sleepReportEndedAt && !await morningReportCurrent(s,nightContext.sleepReportEndedAt).catch(()=>false)){
+          nightContext={...nightContext,health:null};
+          delete nightContext.sleepReportEndedAt;
+        }
+        if(c.signal.aborted || !alive(s,g))return;
+        const textOut=await reply({call:s.call,settings:s.settings,nightContext,userMessage:{id:latest.message_id,window_tag:s.call.window_tag,role:'user',content:text,created_at:latest.created_at,sound_observation:latest.description},cues:s.sounds?.takeCues(),signal:c.signal,owner:owner(s,deviceGeneration,mediaEpoch,segment)});
         if(alive(s,g)&&!c.signal.aborted&&textOut)await speak(s,textOut,g,c.signal);
         if(alive(s,g)&&!c.signal.aborted)await acknowledgeHandoff(s,handover);
       }catch(error){
@@ -288,11 +305,11 @@ export function createPhoneService({provider,reply=phoneReply,now=Date.now,train
         const text=await reply({call:s.call,settings:s.settings,userMessage,nightContext:context,comfort:wake.kind==='comfort',morning,
           internal:wake.kind==='comfort'?'守夜主动安抚已获允许。结合当前事件决定是否轻声关心；证据不足请输出<wait>。':morning?'手表同步了一段刚结束的睡眠记录，用户未必已经起床。结合当晚资料决定是否在当前电话里轻声问候；不合适就输出<wait>。':undefined,
           signal:controller.signal,owner:owner(s,undefined,s.mediaEpoch,line?.id)});
-        if(morning && !(await readEffectiveWakeupSettings()).enabled)return;
+        if(morning && (controller.signal.aborted || !await morningReportCurrent(s,context.sleepReportEndedAt) || s.accepting))return;
         if(!alive(s,g)||controller.signal.aborted||s.muted||s.suspending)return;
-        if(text && (wake.kind!=='comfort'||s.call.overnight.comfort))await speak(s,text,g,controller.signal,morning);
+        if(text && (wake.kind!=='comfort'||s.call.overnight.comfort))await speak(s,text,g,controller.signal,morning ? context.sleepReportEndedAt : undefined);
         if(morning && !text)await phoneStore({op:'nightMorningQuiet',id:s.call.id});
-        if(alive(s,g)&&!controller.signal.aborted)await acknowledgeHandoff(s,handover);
+        if(alive(s,g)&&!controller.signal.aborted && !(morning && text && !heardMorningGreeting(s.call)))await acknowledgeHandoff(s,handover);
       }catch{if(!controller.signal.aborted)mediaFailure(s);}
       finally{
         if(s.comfortController===controller)s.comfortController=null;

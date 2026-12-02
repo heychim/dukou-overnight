@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'gateway/src/services'))
 from autonomousEvents import storage as events
-from nightRecords import storage as nights
+from nightRecords import morning_voice, storage as nights
 
 HOUR = 3600000
 NOW = nights.stamp('2026-01-02T00:15:00Z')
@@ -56,6 +56,23 @@ class MorningVoiceTest(unittest.TestCase):
         self.sync([], NOW-7*HOUR)
         self.sync([self.record],enabled=False)
         self.sync([self.record])
+        self.assertIsNone(self.offer())
+
+    def test_revoking_or_correcting_a_claim_cannot_restore_its_old_playback(self):
+        self.sync([], NOW-7*HOUR)
+        self.sync([self.record])
+        with self.db:
+            self.assertTrue(morning_voice.set_state(self.db,'night','pending','claimed'))
+        def claimed():
+            return nights.action(self.db,dict(op='voice-morning-claimed',callId='night',at=NOW),None)['sleepEndedAt']
+        self.assertEqual(claimed(),nights.stamp(self.record['end_time']))
+        self.sync([self.record])
+        self.assertIsNotNone(claimed())
+        self.sync([dict(self.record,end_time=nights.iso(NOW-1000))])
+        self.assertIsNone(claimed())
+        self.sync([],NOW+1000,readable=False)
+        self.sync([self.record],NOW+2000)
+        self.assertIsNone(claimed())
         self.assertIsNone(self.offer())
 
 

@@ -270,8 +270,9 @@ def save_sync(db,night,p):
 
 def action(db,p,insert):
     op=p['op']
-    if op=='voice-morning':
-        return {'sleepEndedAt':morning_voice.pending(db,ident(p['callId']),stamp(p['at']))}
+    if op in ('voice-morning','voice-morning-claimed'):
+        state='pending' if op=='voice-morning' else 'claimed'
+        return {'sleepEndedAt':morning_voice.report_end(db,ident(p['callId']),stamp(p['at']),state)}
     if op=='pending-summary':
         if not exists(db,'night_pending_summaries'):
             return {'pending':None}

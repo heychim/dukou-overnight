@@ -172,9 +172,9 @@ def action(db,p,*,insert,enqueue,invalidate,refresh,now):
             sleep_end = None
             if p['kind']=='morning':
                 from nightRecords import morning_voice
-                sleep_end = morning_voice.pending(db,p['id'],round(datetime.fromisoformat(p['at'].replace('Z','+00:00')).timestamp()*1000))
+                sleep_end = morning_voice.report_end(db,p['id'],round(datetime.fromisoformat(p['at'].replace('Z','+00:00')).timestamp()*1000),'pending')
                 if sleep_end is None:raise ValueError('phone_morning_unavailable')
-                if op=='nightResume' and not morning_voice.set_state(db,p['id'],'pending','claimed'):
+                if op=='nightResume' and (sleep_end!=p.get('expectedSleepEnd') or not morning_voice.set_state(db,p['id'],'pending','claimed')):
                     raise ValueError('phone_morning_unavailable')
             if op=='nightCheck':return {'outcome':'ready','lastWakeAt':night['ack_at'],'lastSeq':night['ack_seq'],'sleepEndedAt':sleep_end}
             if p['kind']=='speech':

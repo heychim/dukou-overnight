@@ -20,6 +20,9 @@ def observe(db, night, record, end, eligible, first):
         sleep_end INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'pending')""")
     day = day_start(night["started"])
     # A correction can update an outstanding offer, never create a second decision.
+    db.execute("""UPDATE night_morning_voice SET state='withdrawn'
+        WHERE day=? AND call_id=? AND record_id=? AND state='claimed' AND (sleep_end<>? OR ?=0)""",
+        (day, night["id"], record, end, int(eligible)))
     db.execute("""UPDATE night_morning_voice SET sleep_end=?,state=?
         WHERE day=? AND call_id=? AND record_id=? AND state='pending'""",
         (end, 'pending' if eligible else 'expired', day, night["id"], record))
@@ -37,14 +40,14 @@ def observe(db, night, record, end, eligible, first):
             (day, night["id"], record, end))
 
 
-def pending(db, call_id, now):
+def report_end(db, call_id, now, state):
     if not exists(db):
         return None
     row = db.execute("""SELECT v.sleep_end FROM night_morning_voice v
         JOIN night_health h ON h.call_id=v.call_id AND h.record_id=v.record_id
         JOIN night_sessions n ON n.id=v.call_id
-        WHERE v.call_id=? AND n.ended IS NULL AND v.state='pending'
-        AND v.sleep_end<=? AND v.sleep_end>?""",(call_id, now, now - MAX_AGE_MS)).fetchone()
+        WHERE v.call_id=? AND n.ended IS NULL AND v.state=?
+        AND v.sleep_end<=? AND v.sleep_end>?""",(call_id, state, now, now - MAX_AGE_MS)).fetchone()
     return row[0] if row else None
 
 
