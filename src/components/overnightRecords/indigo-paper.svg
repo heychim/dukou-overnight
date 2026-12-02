@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="840" viewBox="0 0 640 840">
+  <defs>
+    <filter id="paper" x="-12%" y="-12%" width="124%" height="124%" color-interpolation-filters="sRGB">
+      <!-- Irregular hollows and raised slivers where the pulp has bunched up. -->
+      <feTurbulence type="turbulence" baseFrequency=".014 .007" numOctaves="2" seed="35"/>
+      <feColorMatrix type="matrix" values="6 0 0 0 0  0 6 0 0 0  0 0 5 0 0  0 0 0 0 1"/>
+      <feColorMatrix type="matrix" values=".56 .32 -.12 0 0  .56 .32 -.12 0 0  .56 .32 -.12 0 0  0 0 0 0 1" result="creases"/>
+      <!-- Uneven dye in a bed of short fibers. -->
+      <feTurbulence type="fractalNoise" baseFrequency=".034 .04" numOctaves="4" seed="4"/>
+      <feColorMatrix type="matrix" values=".7 .3 0 0 0  .7 .3 0 0 0  .7 .3 0 0 0  0 0 0 0 1"/>
+      <feComposite in2="creases" operator="arithmetic" k2=".71" k3=".34" k4="-.10" result="pulp"/>
+      <feTurbulence type="fractalNoise" baseFrequency=".29 .04" numOctaves="2" seed="49" result="grain"/>
+      <feTurbulence type="fractalNoise" baseFrequency=".012 .017" numOctaves="2" seed="14"/>
+      <feDisplacementMap in="grain" scale="74" xChannelSelector="R" yChannelSelector="B"/>
+      <feColorMatrix type="matrix" values="1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1"/>
+      <feComposite in2="pulp" operator="arithmetic" k2=".24" k3="1" k4="-.12" result="vertical"/>
+      <feTurbulence type="fractalNoise" baseFrequency=".019 .23" numOctaves="2" seed="52" result="cross"/>
+      <feTurbulence type="fractalNoise" baseFrequency=".008 .009" numOctaves="2" seed="17"/>
+      <feDisplacementMap in="cross" scale="106" xChannelSelector="B" yChannelSelector="R"/>
+      <feColorMatrix type="matrix" values="0 1 0 0 0  0 1 0 0 0  0 1 0 0 0  0 0 0 0 1"/>
+      <feComposite in2="vertical" operator="arithmetic" k2=".22" k3="1" k4="-.11" result="sheet"/>
+      <feTurbulence type="fractalNoise" baseFrequency=".45 .36" numOctaves="1" seed="11"/>
+      <feColorMatrix type="matrix" values=".9 .1 0 0 0  .65 .35 0 0 0  .65 0 .35 0 0  0 0 0 0 1"/>
+      <feComposite in2="sheet" operator="arithmetic" k2=".62" k3="1" k4="-.31"/>
+      <feColorMatrix type="matrix" values=".43 0 0 0 -.041  0 .51 0 0 .006  0 0 .59 0 -.009  0 0 0 0 1"/>
+    </filter>
+    <!-- A loose bundle tapers, separates, then frays back into the sheet. -->
+    <g id="bundle">
+      <path fill="#08191b" d="M0 0C11 14 8 28 30 52S58 87 50 108C40 140 62 173 96 197
+        C61 180 39 143 45 113C52 87 49 82 27 57S11 21 0 0Z"/>
+      <path fill="#455a5e" d="M8 21C21 58 65 73 55 106C48 135 55 151 69 170
+        C52 151 44 137 52 106C59 76 24 65 8 21Z"/>
+      <path fill="none" stroke="#596b70" stroke-width=".8" d="M21 43Q32 60 45 69T59 92M50 115Q42 142 58 162"/>
+    </g>
+    <g id="loose">
+      <path fill="#102026" d="M0 0C22 12 33 43 27 66C20 96 0 107 12 136
+        S25 163 20 202C24 173 11 151 6 136C-3 109 20 84 23 64C29 34 16 12 0 0Z"/>
+      <path fill="#4b6068" d="M19 20C44 59 15 85 9 105L7 113C17 93 44 59 29 36Z"/>
+      <path fill="none" stroke="#485b62" stroke-width="1" d="M8 121Q4 139 14 158T20 194"/>
+    </g>
+    <path id="wisp" fill="#839498" d="M0 0C20 13 24 37 47 52S100 68 136 61
+      C109 71 76 77 52 62C32 50 22 16 0 0Z"/>
+    <filter id="fray" x="-6%" y="-6%" width="112%" height="112%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency=".048 .065" numOctaves="3" seed="9" result="rough"/>
+      <feDisplacementMap in="SourceGraphic" in2="rough" scale="9" xChannelSelector="R" yChannelSelector="G" result="torn"/>
+      <feGaussianBlur in="torn" stdDeviation=".68" result="edges"/>
+      <feColorMatrix in="rough" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 4 0 0 -1.42"/>
+      <feComposite in="edges" operator="in"/>
+    </filter>
+  </defs>
+  <rect width="640" height="840" fill="#293f47" filter="url(#paper)"/>
+  <g filter="url(#fray)" opacity=".78">
+    <g opacity=".48">
+      <use href="#wisp" transform="translate(152 68) rotate(-39) scale(1.27 .68)"/>
+      <use href="#wisp" transform="translate(338 23) rotate(40) scale(.9 1.6)"/>
+      <use href="#wisp" transform="translate(431 153) rotate(16) scale(-1.07 .87)"/>
+      <use href="#wisp" transform="translate(131 242) rotate(-18) scale(1.55 .8)"/>
+      <use href="#wisp" transform="translate(314 377) rotate(27) scale(-1 .78)"/>
+      <use href="#wisp" transform="translate(398 518) rotate(-51) scale(1.48 1.15)"/>
+      <use href="#wisp" transform="translate(245 657) rotate(24) scale(-1.75 .8)"/>
+    </g>
+    <use href="#bundle" transform="translate(42 -39) rotate(-33) scale(.8 1.14)"/>
+    <use href="#bundle" transform="translate(201 -75) rotate(5) scale(1.32 1.58)"/>
+    <use href="#loose" transform="translate(459 -92) rotate(42) scale(-1.4 1.9)"/>
+    <use href="#bundle" transform="translate(623 34) rotate(79) scale(1.3 1.68)"/>
+    <use href="#bundle" transform="translate(346 -17) rotate(61) scale(-.81 1.28)"/>
+    <use href="#loose" transform="translate(167 258) rotate(-72) scale(-1.48 1.67)"/>
+    <use href="#loose" transform="translate(294 100) rotate(48) scale(.87 1.25)"/>
+    <use href="#bundle" transform="translate(55 190) rotate(-57) scale(-1.25 1.4)"/>
+    <use href="#bundle" transform="translate(416 159) rotate(-16) scale(1.28 1.31)"/>
+    <use href="#loose" transform="translate(546 336) rotate(81) scale(-1.18 1.74)"/>
+    <use href="#bundle" transform="translate(185 288) rotate(19) scale(1.28 1.47)"/>
+    <use href="#bundle" transform="translate(37 418) rotate(-69) scale(1.08 1.14)"/>
+    <use href="#loose" transform="translate(346 409) rotate(-29) scale(-1.36 1.56)"/>
+    <use href="#bundle" transform="translate(566 477) rotate(49) scale(1.05 1.66)"/>
+    <use href="#loose" transform="translate(191 550) rotate(44) scale(.83 1.79)"/>
+    <use href="#bundle" transform="translate(261 600) rotate(-37) scale(1.44 1.32)"/>
+    <use href="#bundle" transform="translate(578 690) rotate(61) scale(-1.1 1.8)"/>
+    <use href="#bundle" transform="translate(94 780) rotate(-65) scale(1.2 1.57)"/>
+  </g>
+</svg>

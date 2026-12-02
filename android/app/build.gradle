@@ -1,0 +1,26 @@
+// Include this directory as :dukou-overnight in a Capacitor 6 Android host.
+apply plugin: 'com.android.library'
+apply plugin: 'kotlin-android'
+
+android {
+    namespace 'app.dukou.mobile'
+    compileSdk 35
+    defaultConfig { minSdk 26 }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+    sourceSets.main.java.srcDir '../phone-body-sound/java'
+    sourceSets.main.assets.srcDir '../phone-body-sound/model'
+}
+dependencies {
+    implementation project(':capacitor-android')
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'androidx.health.connect:connect-client:1.1.0-alpha12'
+    implementation 'androidx.work:work-runtime:2.9.1'
+    implementation 'org.tensorflow:tensorflow-lite:2.16.1'
+    implementation 'com.alphacephei:vosk-android:0.3.75@aar'
+    implementation 'net.java.dev.jna:jna:5.18.1@aar'
+    testImplementation 'junit:junit:4.13.2'
+}

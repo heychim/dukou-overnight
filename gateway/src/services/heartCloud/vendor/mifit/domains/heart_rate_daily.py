@@ -1,0 +1,69 @@
+"""Heart-rate daily domain: one summary per local day from the daily report.
+
+Each returned row is an outer object whose ``time`` is the day key and whose
+``value`` is a JSON *string* (the day's figures and zone durations, no time of its
+own) that is decoded a second time here. The decoded value dicts go to
+``DomainResult.raw`` untouched; ``records`` holds the normalized
+``HeartRateDailySummary`` view of each row (day from the outer ``time``, figures
+from the value).
+
+The day rules are those of steps (notes/06): the key is the UTC midnight of the
+local date the row stands for, and the window is built from the caller's local
+days (``days.report_window``).
+
+``resting_bpm`` comes from ``avg_rhr``, which the raw ``resting_heart_rate`` key
+repeats. The five zone durations, ``abnormal_hr_count`` and ``latest_hr`` stay in
+``raw`` only, because their meaning is unverified; ``latest_hr.time`` in particular
+is a shifted local clock, not a true instant.
+"""
+
+from __future__ import annotations
+
+from datetime import tzinfo
+
+from mifit.domains.base import DomainResult, as_positive_int, register
+from mifit.domains.daily_report import fetch_daily_summaries
+from mifit.models.heart_rate import HeartRateDailySummary
+from mifit.transport import Transport
+
+
+@register("heart_rate_daily")
+def fetch_heart_rate_daily(
+    t: Transport, start_epoch_s: int, end_epoch_s: int, *, tz: tzinfo | None = None
+) -> DomainResult:
+    """Fetch the daily heart-rate summaries for every local day from start to end.
+
+    Days are calendar days in ``tz``, the machine's local zone by default: the first
+    is the one holding ``start_epoch_s`` and the last the one holding
+    ``end_epoch_s``, both inclusive. Each record's ``date`` is its local date and
+    ``epoch_s`` that date's local midnight.
+
+    A window with no rows gives an empty result, never a fabricated figure. A row
+    whose outer ``time`` is missing or unusable is skipped with a note (its decoded
+    value is still kept in ``raw``). A figure that is absent, ``0``, negative or not
+    a number becomes ``None``: ``0`` bpm means "not measured". A row whose figures
+    are all missing still gives a record, with every figure ``None``. A read that
+    stalled on an unusable cursor ends with a note saying days may be missing.
+    """
+    return fetch_daily_summaries(
+        t,
+        "heart_rate",
+        start_epoch_s,
+        end_epoch_s,
+        what="daily heart-rate",
+        summarize=_summary,
+        tz=tz,
+    )
+
+
+def _summary(day: str, epoch_s: int, value: dict) -> HeartRateDailySummary:
+    # The day comes from the OUTER entry's ``time``, never from the value
+    # (``latest_hr.time`` is a shifted local clock, not the day).
+    return HeartRateDailySummary(
+        date=day,
+        epoch_s=epoch_s,
+        avg_bpm=as_positive_int(value.get("avg_hr")),
+        max_bpm=as_positive_int(value.get("max_hr")),
+        min_bpm=as_positive_int(value.get("min_hr")),
+        resting_bpm=as_positive_int(value.get("avg_rhr")),
+    )

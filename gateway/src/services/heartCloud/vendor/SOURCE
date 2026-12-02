@@ -1,0 +1,3 @@
+https://github.com/Jenwein/mifit
+Commit: ed8fd7f36ca9729f94471cbb85428a1435ea7b72
+Heart/auth modules retained with trailing blank lines removed; package initializers narrowed. Standard-library HTTP injected by worker.py. No CLI, MCP, session renewal, or non-heart domains.

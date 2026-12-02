@@ -1,0 +1,12 @@
+*{box-sizing:border-box}
+html,body,#root{min-height:100%;margin:0}
+body{background:#16212a;color:#e1e9ee;font-family:system-ui,sans-serif}
+button{font:inherit;cursor:pointer}
+.example-home{max-width:34rem;margin:auto;padding:clamp(28px,8vw,64px) 24px;line-height:1.7}
+.example-home h1{font-family:serif;font-weight:400;letter-spacing:.08em}
+.example-actions{display:grid;gap:10px}
+.example-actions button{border:1px solid #71859178;background:#23313b;color:inherit;border-radius:10px;padding:12px;text-align:left}
+.example-home audio{display:block;max-width:100%;margin:6px 0}
+.phone-live{position:relative;min-height:100dvh;isolation:isolate}
+.phone-live-top{display:flex;align-items:center;position:absolute;top:max(env(safe-area-inset-top),12px);right:6%;z-index:2}
+.phone-live-top button{background:transparent;border:0;padding:9px;color:inherit}

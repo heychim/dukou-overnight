@@ -1,0 +1,75 @@
+.phone-live.night-active {
+  --night-left: max(9%, calc((100% - 440px) / 2), env(safe-area-inset-left, 0px));
+  background:
+    radial-gradient(ellipse at 48% 33%, #f0eee5ad, transparent 26%),
+    radial-gradient(ellipse at 20% 26%, #869aacb3, transparent 48%),
+    radial-gradient(ellipse at 67% 44%, #b1bbc9b8, transparent 36%),
+    conic-gradient(from 140deg at 43% 35%, #53687d, #8197a7, #43586d 36%, #a9b6b8 54%, #546980 69%, #53687d);
+}
+.phone-live.night-active .phone-canvas { inset: 0; width: 100%; height: 100%; transform: none !important; }
+.phone-live.night-active .phone-live-top,.phone-live.night-active .phone-live-top button { color: #f0efea; }
+.overnight-panel {
+  position: absolute; inset: 0; color: #f3f0e9;
+  background: linear-gradient(180deg,rgba(16,29,45,.33),rgba(24,35,50,.13) 33%,rgba(17,29,44,.55) 59%,rgba(13,23,34,.71));
+  font-family: 'Noto Serif SC','Call Full Serif',serif;
+}
+.overnight-panel::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: #071420; opacity: 0; transition: opacity .8s; }
+.overnight-panel.is-watch::before { opacity: .33; }
+.overnight-heading { position: absolute; top: max(var(--night-heading-top, 15%), calc(var(--status-inset, 0px) + 62px)); left: var(--night-left); }
+.overnight-panel h2,.overnight-panel p { margin: 0; }
+/* Align the first visible stroke of 同 with the timer digits. */
+.overnight-panel h2 { margin-inline-start: -.1em; font-size: clamp(40px,11vw,54px); font-weight: 400; line-height: 1.45; letter-spacing: .16em; text-shadow: 0 1px 12px #1c2d39; }
+.overnight-duration { display: block; margin-top: 10px; font: 12px/1.5 'IBM Plex Mono',monospace; font-variant-numeric: tabular-nums; letter-spacing: .18em; }
+.overnight-listening { position: absolute; top: 48%; inset-inline: 6%; text-align: center; }
+.night-wave { position: relative; display: flex; align-items: center; justify-content: space-evenly; height: 64px; width: 78%; max-width: 255px; margin: 0 auto; }
+.night-wave::before { content: ''; position: absolute; inset: 50% 0 auto; height: 1px; background: linear-gradient(90deg,transparent,#d9e5e49e 18%,#e6eeeeb5 75%,transparent); }
+.night-wave i { width: 2px; height: 64px; border-radius: 100%; background: #e7efed; transition: transform 180ms ease-out; }
+.night-phase { position: absolute; inset-inline: 0; bottom: 100%; font-size: 12px; letter-spacing: .12em; }
+.overnight-listening small { display: block; font-size: 12px; line-height: 1.6; margin: 6px auto 0; max-width: 36ch; }
+.overnight-panel .overnight-caption {
+  width: max-content; min-width: min(12em, 82%); max-width: min(82%, 300px);
+  max-height: min(91px, 19dvh); margin: clamp(20px, 3.2dvh, 28px) auto 0; padding: 0 3px;
+  overflow-y: auto; overscroll-behavior: contain; overflow-anchor: none; scrollbar-width: none;
+  text-align: left; font-size: 14px; line-height: 1.7; color: #cbd5de; text-shadow: 0 1px 5px #162433;
+}
+.overnight-caption p { display: grid; grid-template-columns: 2.8em minmax(0,1fr); align-items: baseline; column-gap: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.overnight-caption p + p { margin-top: 9px; }
+.overnight-caption p[data-current=true] { color: #fff6e7; }
+.night-caption-speaker { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: 11px; color: #afbeca; }
+/* Offset the padded button so its painted arrow tip lines up with the text. */
+.night-active .phone-live-top { left: calc(var(--night-left) - 11px); flex-wrap: wrap; justify-content: flex-start; gap: 0 8px; }
+.night-active .phone-live-top > button:first-child { gap: 3px; font-size: inherit; white-space: nowrap; }
+.night-active .phone-live-top > [role=status] { order: 1; flex-basis: 100%; }
+.overnight-tools { margin-inline-start: auto; display: flex; align-items: center; gap: 4px; }
+.overnight-tools button { justify-content: center; font-size: 12px; }
+.night-history { position: fixed; inset: auto 0 max(8px,env(safe-area-inset-bottom)); margin: 0 auto; width: min(calc(100% - 20px), 540px); max-width: 100%; max-height: min(58dvh, 560px); padding: 0; border: 0; border-radius: 28px; color: var(--attach-ink); background: var(--attach-tint); box-shadow: inset 0 0 0 1px #e7eef433, 0 8px 28px #101a2529; font: 14px/1.65 'Noto Serif SC','Call Full Serif',serif; }
+.night-history[open] { display: flex; flex-direction: column; }
+.night-history::backdrop { background: rgba(10,19,33,.18); }
+.overnight-panel:has(.night-history[open]) :is(.overnight-listening,footer) { visibility: hidden; }
+.overnight-panel > svg.dk-attach__filter { position: absolute; pointer-events: none; }
+.night-history header { display: flex; align-items: center; justify-content: space-between; padding: 10px 20px; border-bottom: 1px solid #c2d0df26; }
+.night-history h3 { margin: 0; font-weight: 500; font-size: 16px; }
+.night-history button { color: inherit; min-height: 44px; padding: 0 8px; border: 0; background: transparent; }
+.night-history-lines { overflow-y: auto; overscroll-behavior: contain; padding: 12px 24px max(20px,env(safe-area-inset-bottom)); }
+.night-history-lines p { margin: 0 0 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.night-history-lines p span { display: block; color: #d8e2ea; font-size: 11px; }
+.overnight-panel footer { position: absolute; bottom: max(7%,calc(env(safe-area-inset-bottom) + 12px)); inset-inline: 0; display: grid; justify-items: center; }
+.overnight-panel button,.overnight-invite button { color: inherit; font: inherit; cursor: pointer; }
+.overnight-controls { display: flex; align-items: center; justify-content: center; gap: clamp(12px,5vw,26px); }
+.overnight-controls button { background: transparent; border: 0; }
+.overnight-controls button { min-width: 52px; min-height: 48px; display: grid; justify-items: center; align-content: center; gap: 5px; padding: 3px 6px; font-size: 12px; color: #e1dfdc; }
+.overnight-controls span,.overnight-settings span { display: grid; place-items: center; }
+.overnight-controls svg { width: 19px; height: 19px; }
+.overnight-controls [aria-pressed=true] { color: #fff9ea; background: #e7e1d921; box-shadow: inset 0 -2px #e3c9b5; border-radius: 8px; }
+.overnight-controls .overnight-end { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 44px; min-width: 110px; padding: 0 15px; border-radius: 24px; border: 1px solid #e4c4bd61; background: #967a7b40; color: #f5e8e2; font-size: 13px; letter-spacing: .05em; }
+.overnight-end svg { width: 17px; }
+.overnight-settings svg { width: 17px; height: 17px; }
+.overnight-sheet { position: absolute; z-index: 1; bottom: 0; left: 0; right: 0; display: grid; gap: 14px; background: #28323c; color: #ecebe4; padding: 24px max(24px,calc((100% - 420px)/2)) max(32px,env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; box-shadow: 0 -8px 48px #0d182d44; max-height: 80%; overflow: auto; }
+.overnight-sheet h3 { margin: 0; }.overnight-sheet label { display: grid; gap: 6px; }.overnight-sheet input:not([type=checkbox]) { font: inherit; border: 1px solid #71808a; border-radius: 6px; background: #10212c; padding: 10px; color: inherit; }
+.overnight-sheet button,.overnight-invite button { border: 1px solid currentColor; border-radius: 18px; padding: 9px 13px; background: transparent; }
+.overnight-sheet label.overnight-toggle,.overnight-sheet>div { display: flex; gap: 10px; align-items: center; }
+@media (max-height: 600px) { .overnight-heading { --night-heading-top: 19%; } .overnight-listening { top: 38%; } .overnight-panel footer { bottom: max(1%,env(safe-area-inset-bottom)); gap: 0; } }
+@media (max-height: 440px) and (orientation: landscape) { .overnight-heading { --night-heading-top: 25%; } .overnight-listening { top: 20%; left: 38%; } .overnight-controls { gap: 18px; } .overnight-panel footer { display: flex; justify-content: center; align-items: center; bottom: max(4%,env(safe-area-inset-bottom)); } }
+@media (prefers-reduced-motion: reduce) { .night-wave i,.overnight-panel::before { transition: none; } }
+.overnight-invite{width:fit-content;max-width:78%;margin:10px auto 10px 12px;padding:14px 16px;border:1px solid #8c9898;border-radius:12px;color:#e1e5e1;background:#3b4d54}
+.overnight-invite p{margin:8px 0 12px;white-space:pre-wrap}.overnight-invite button{padding:7px 10px;font-size:13px;margin-right:8px}.overnight-invite small{display:block;margin-top:6px}

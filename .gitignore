@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+.env.*
+*.local.webp
+*.db
+*.db-*
+*.jks
+*.keystore
+.gradle/
+build/
+local.properties

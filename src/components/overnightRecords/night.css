@@ -1,0 +1,15 @@
+.night-record-list,.night-pickup{color:inherit;font:inherit;text-align:left}
+.night-record-list{padding:16px 0;border-top:1px solid #929fa750}
+.night-record-list header,.night-pickup footer,.night-pickup>button,.night-timeline figcaption,.night-actions{display:flex;align-items:center;justify-content:space-between;gap:.7rem}
+.night-record-list h3,.night-record-list figure,.night-record-list ul{margin:0}
+.night-record-list select,.night-record-list button,.night-pickup button{color:inherit;font:inherit;background:transparent;border:1px solid #8597a459;border-radius:6px;padding:4px 8px}
+.night-record-list p,.night-record-list li,.night-pickup small,.night-pickup footer{font-size:.8rem}
+.night-record-list ul{list-style:none;padding:0}
+.night-record-list li{display:grid;grid-template-columns:3.2em 1fr;gap:9px;border-top:1px solid #929fa735;padding:8px 0}
+.night-record-list time,.night-pickup time{font-variant-numeric:tabular-nums}
+.night-timeline svg{width:100%;background:#95a7b015}
+.night-timeline rect{fill:#899da9}.night-timeline .stage-deep{fill:#384f66}.night-timeline .stage-rem{fill:#a8909d}.night-timeline .stage-awake{fill:#aa956d}.night-timeline .stage-unknown,.night-timeline .gap{fill:#93939363}.night-timeline .covered{fill:#717d72}.night-timeline line,.night-pickup svg line{stroke:currentColor;stroke-width:1.8}
+.night-timeline figcaption{font-size:.72rem}
+.night-pickup{display:grid;gap:6px;padding:10px 12px;border-left:2px solid #92a8b9;background:#8c9eaa18;min-width:0;max-width:100%;border-radius:4px}
+.night-pickup>button{width:100%;min-height:36px}.night-pickup audio{width:100%;height:36px}.night-pickup svg{min-width:30px;max-width:120px;height:22px}
+.night-actions{justify-content:flex-start;margin-top:.35rem}
