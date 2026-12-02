@@ -80,3 +80,9 @@ npm run dev
 本仓库中渡口自有的代码、通话背景、默认纸纹和示例采用 **GPL-3.0-only**。允许商用。对外交付受 GPL 覆盖的程序副本时，须履行 GPLv3 对许可声明及对应源码等的要求。自己内部运行或只提供远程服务，GPLv3 通常不会因此要求公开服务端修改。第三方模型和代码保留各自许可。详见 [LICENSE](LICENSE)、[第三方与参考来源](THIRD_PARTY.md) 和 [GNU 官方问答](https://www.gnu.org/licenses/gpl-faq.html#GPLRequireSourcePostedPublic)。
 
 通话页使用渡口生成的雾蓝折光图，总结页使用程序生成的靛蓝纸纹。示例里的健康、录音和字幕数据均为虚构。个人背景图片、原型文件、原型字体、聊天、录音、健康记录、数据库、凭据及其他私有项目均不随包分发。
+
+## 参考与致谢
+
+- **通话声音感知**参考了 Aria & Claude 的做法，让手机辨认通话里的声音，再把听到的线索带进对话。[ai-hears-your-body](https://github.com/Aria-duet/ai-hears-your-body)
+- **本地守夜**用 Google 的 YAMNet 辨认鼾声、咳嗽等声音，用 Vosk 离线识别中文短句。[YAMNet](https://github.com/tensorflow/models/tree/master/research/audioset/yamnet) · [Vosk](https://github.com/alphacep/vosk-api)
+- **小米云心率**复用了 Jenwein 的心率读取与登录代码，其中部分登录和请求逻辑源自 kevinkwee 的项目。[mifit](https://github.com/Jenwein/mifit) · [Mi-Fitness-Sync](https://github.com/kevinkwee/Mi-Fitness-Sync)
