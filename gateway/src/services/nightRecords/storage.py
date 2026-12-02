@@ -1,4 +1,5 @@
 """Night observations and on-demand audio. Published messages and collections own their copies."""
+from . import morning_voice
 import base64
 import hashlib
 import json
@@ -180,10 +181,9 @@ def attach_health(db, record):
 
 def morning(db,night,enabled,now,suppress=False,heard_greeting=False):
     # Same Shanghai noon boundary as invitations; independent of the entry window.
-    day=86400000
-    noon_utc=4*3600000
-    lower=(night['started']-noon_utc)//day*day+noon_utc
-    upper=lower+day
+    lower=morning_voice.day_start(night['started'])
+    upper=lower+morning_voice.DAY_MS
+    suppress = suppress or morning_voice.chose_silence(db,night['started'])
     owner=db.execute('''SELECT n.* FROM night_sessions n JOIN autonomous_events e ON e.id='night:'||n.id
       WHERE n.started>=? AND n.started<? AND
         (e.wakeup_id IS NOT NULL OR json_extract(e.facts_json,'$[0].heard_greeting')=1)
@@ -270,6 +270,8 @@ def save_sync(db,night,p):
 
 def action(db,p,insert):
     op=p['op']
+    if op=='voice-morning':
+        return {'sleepEndedAt':morning_voice.pending(db,ident(p['callId']),stamp(p['at']))}
     if op=='pending-summary':
         if not exists(db,'night_pending_summaries'):
             return {'pending':None}

@@ -158,6 +158,9 @@ def action(db,p,*,insert,enqueue,invalidate,refresh,now):
             return {'outcome':'renewed'}
         elif op=='nightMute':
             db.execute('UPDATE phone_overnight SET muted=? WHERE call_id=?',(p['muted'],p['id']))
+        elif op=='nightMorningQuiet':
+            from nightRecords import morning_voice
+            morning_voice.set_state(db,p['id'],'claimed','silent')
         elif op=='nightCheck' or op=='nightResume':
             receipt=db.execute('SELECT digest FROM phone_night_wakes WHERE call_id=? AND wake_id=?',(p['id'],p['wakeId'])).fetchone()
             if receipt:
@@ -166,7 +169,14 @@ def action(db,p,*,insert,enqueue,invalidate,refresh,now):
             if night['phase']!='watch' or night['epoch']!=p['epoch'] or night['muted']:raise ValueError('phone_stale')
             if p['kind']=='comfort' and (not night['comfort'] or (night['last_comfort'] and night['last_comfort']>p['cooldownBefore'])):
                 raise ValueError('phone_comfort_disabled')
-            if op=='nightCheck':return {'outcome':'ready','lastWakeAt':night['ack_at'],'lastSeq':night['ack_seq']}
+            sleep_end = None
+            if p['kind']=='morning':
+                from nightRecords import morning_voice
+                sleep_end = morning_voice.pending(db,p['id'],round(datetime.fromisoformat(p['at'].replace('Z','+00:00')).timestamp()*1000))
+                if sleep_end is None:raise ValueError('phone_morning_unavailable')
+                if op=='nightResume' and not morning_voice.set_state(db,p['id'],'pending','claimed'):
+                    raise ValueError('phone_morning_unavailable')
+            if op=='nightCheck':return {'outcome':'ready','lastWakeAt':night['ack_at'],'lastSeq':night['ack_seq'],'sleepEndedAt':sleep_end}
             if p['kind']=='speech':
                 line(call,'wake-'+p['wakeId'],'user',p['text'],p['atMs'],p['atMs'],[])
             db.execute('INSERT INTO phone_night_wakes VALUES(?,?,?,?)',(p['id'],p['wakeId'],p['epoch'],p['digest']))

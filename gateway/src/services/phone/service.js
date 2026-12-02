@@ -1,9 +1,10 @@
 import {randomUUID} from 'node:crypto';
-import {phoneStore,phoneAcoustics,insertStoredMessage} from '../dukouStore.js';
+import {phoneStore,phoneAcoustics,insertStoredMessage,nightRecordStore} from '../dukouStore.js';
 import {pcmToWav} from '../voiceMessages/audio.js';
 import {createCallSoundSession} from './bodySound.js';
 import {localDeviceManager, LOCAL_DEVICE_LEASE_MS} from '../localDeviceService.js';
-import {WATCH_AFTER_MS, DETACHED_LIMIT_MS, overnightPreferences, allowsNightEnd} from './overnight.js';
+import {WATCH_AFTER_MS, DETACHED_LIMIT_MS, overnightPreferences, allowsNightEnd, heardMorningGreeting} from './overnight.js';
+import {readEffectiveWakeupSettings} from '../wakeupSettings.js';
 import {archiveNight, nightControls, startNightRecord} from './nightSession.js';
 import {authorizedNightInvitation} from '../nightInvites/index.js';
 import {phoneReply} from './brain.js';
@@ -76,7 +77,7 @@ export function createPhoneService({provider,reply=phoneReply,now=Date.now,train
     s.pending=null;s.playing=false;clearTimeout(s.pauseTimer);
     s.call=await phoneStore({op:'interrupt',id:s.call.id});publish(s,{type:'interrupt',generation:s.call.generation});s.lastActivity=now();
   }
-  async function speak(s,text,g,signal){
+  async function speak(s,text,g,signal,morning=false){
     if(!alive(s,g)||signal.aborted)return;
     const utterance=++s.utterance;
     const pending=new Map();s.pending=pending;
@@ -86,7 +87,7 @@ export function createPhoneService({provider,reply=phoneReply,now=Date.now,train
       // but no longer force a network round trip between every pair of chunks.
       while(pending.size>=3&&!signal.aborted)await pending.values().next().value.done;
       if(!alive(s,g)||signal.aborted)return;
-      const segment=randomUUID();
+      const segment=(morning?'morning.':'')+randomUUID();
       const score=[];for(let at=0;at<chunk.pcm.length;at+=6400){const end=Math.min(at+6400,chunk.pcm.length);let sum=0;for(let i=at;i<end;i+=2)sum+=(chunk.pcm.readInt16LE(i)/32768)**2;score.push({at:end/32,volume:Math.sqrt(sum/((end-at)/2))});}
       await phoneStore({op:'stage',id:s.call.id,generation:g,segment,text:chunk.text,ends:chunk.ends,duration:chunk.duration,score});
       if(!alive(s,g)||signal.aborted)return;
@@ -261,10 +262,15 @@ export function createPhoneService({provider,reply=phoneReply,now=Date.now,train
     await phoneStore({op:'nightAck',id:s.call.id,at:entry.context.asOf,through:entry.context.through||0,epoch:entry.epoch});
     if(s.nightHandoff===entry)s.nightHandoff=null;
   }
-  async function stopComfort(s) {
-    if(!s.comfortController)return;
-    s.comfortController.abort();
+  async function stopComfort(s,includeMorning=false) {
+    const controller=s.comfortController || (includeMorning && s.morningController);
+    if(!controller)return;
+    controller.abort();
     try{await stopPlayback(s);}catch{ /* A missing receipt must still silence this turn. */ }
+    if(s.abort===controller && alive(s)){
+      s.playing=false;s.pending=null;
+      if(!s.hangingUp && !s.ending)void night.watch(s).catch(()=>{});
+    }
   }
   function replyToWake(s,wake,context) {
     const epoch=s.call.overnight.epoch, g=s.call.generation;
@@ -273,21 +279,26 @@ export function createPhoneService({provider,reply=phoneReply,now=Date.now,train
     void enqueue(s,async()=>{
       if(!alive(s,g)||s.hangingUp||s.suspending||s.call.overnight.epoch!==epoch)return;
       const controller=new AbortController();s.abort=controller;
+      const morning=wake.kind==='morning';
       if(wake.kind==='comfort')s.comfortController=controller;
+      if(morning)s.morningController=controller;
       const line=s.call.lines.find(l=>l.id==='wake-'+wake.wakeId);
       const userMessage=line?{id:line.message_id,window_tag:s.call.window_tag,role:'user',content:line.text,created_at:line.created_at,sound_observation:line.description}:undefined;
       try{
-        const text=await reply({call:s.call,settings:s.settings,userMessage,nightContext:context,comfort:wake.kind==='comfort',
-          internal:wake.kind==='comfort'?'守夜主动安抚已获允许。结合当前事件决定是否轻声关心；证据不足请输出<wait>。':undefined,
+        const text=await reply({call:s.call,settings:s.settings,userMessage,nightContext:context,comfort:wake.kind==='comfort',morning,
+          internal:wake.kind==='comfort'?'守夜主动安抚已获允许。结合当前事件决定是否轻声关心；证据不足请输出<wait>。':morning?'手表同步了一段刚结束的睡眠记录，用户未必已经起床。结合当晚资料决定是否在当前电话里轻声问候；不合适就输出<wait>。':undefined,
           signal:controller.signal,owner:owner(s,undefined,s.mediaEpoch,line?.id)});
+        if(morning && !(await readEffectiveWakeupSettings()).enabled)return;
         if(!alive(s,g)||controller.signal.aborted||s.muted||s.suspending)return;
-        if(text && (wake.kind!=='comfort'||s.call.overnight.comfort))await speak(s,text,g,controller.signal);
+        if(text && (wake.kind!=='comfort'||s.call.overnight.comfort))await speak(s,text,g,controller.signal,morning);
+        if(morning && !text)await phoneStore({op:'nightMorningQuiet',id:s.call.id});
         if(alive(s,g)&&!controller.signal.aborted)await acknowledgeHandoff(s,handover);
       }catch{if(!controller.signal.aborted)mediaFailure(s);}
       finally{
         if(s.comfortController===controller)s.comfortController=null;
+        if(s.morningController===controller)s.morningController=null;
         if(alive(s,g)){s.busy=false;s.lastActivity=now();emit(s);
-          if(wake.kind==='comfort'&&!s.suspending)void night.watch(s).catch(()=>{});}
+          if(!s.hangingUp && !s.ending && !s.suspending && (wake.kind==='comfort'||(morning&&!s.playing&&!heardMorningGreeting(s.call))))void night.watch(s).catch(()=>{});}
       }
     });
   }
@@ -325,6 +336,13 @@ export function createPhoneService({provider,reply=phoneReply,now=Date.now,train
         await phoneStore({op:'nightLease',id,at:new Date(s.lastContact).toISOString()});
         s.persistedContact=s.lastContact;
       }
+      if(s.call.overnight.phase==='watch' && !s.muted && !heardMorningGreeting(s.call)){
+        try {
+          const offer=await nightRecordStore('voice-morning',{callId:id,at:new Date(now()).toISOString()});
+          if(offer.sleepEndedAt && (await readEffectiveWakeupSettings()).enabled && alive(s) && !s.muted && s.call.overnight.phase==='watch')
+            return {...snapshot(s),morningGreeting:true};
+        } catch { /* An unavailable sleep report can wait for the next ordinary heartbeat. */ }
+      }
       return snapshot(s);
     },
     async accept(id){const s=requireCall(id);if(s.call.direction!=='incoming')throw Error('phone_forbidden');await connect(s);return snapshot(s);},
@@ -353,7 +371,7 @@ export function createPhoneService({provider,reply=phoneReply,now=Date.now,train
       return receive(s,{text,segment:'text-'+requestId,start:time(s),end:time(s)});},
     async played(id,input){const s=requireCall(id),pending=s.pending?.get(input.segment);const result=await phoneStore({op:'played',id,segment:input.segment,ms:input.ms,at:time(s)});if(result.outcome==='saved'){if(input.ms>0&&pending)s.sounds?.played(pending.utterance);await refresh(s);}if(pending&&input.ms>=pending.duration-1){s.pending?.delete(input.segment);pending.finish();}return result;},
     stopped(id,token){const s=requireCall(id);if(s.stopAck?.token!==token)throw Error('phone_stale');s.stopAck.finish();return {ok:true};},
-    async mute(id,value){const s=requireCall(id);s.muted=value===true;if(s.call.overnight){s.call=await phoneStore({op:'nightMute',id,muted:s.muted});if(s.muted)await stopComfort(s);}s.sounds?.mute(s.muted);s.buffer=[];s.bufferBytes=0;s.segmentStart=s.captureMs;s.clean=true;s.overlap=false;s.overflow=false;publish(s,{type:'partial',text:''});publish(s,{type:'state',call:snapshot(s)});return {muted:s.muted};},
+    async mute(id,value){const s=requireCall(id);s.muted=value===true;if(s.call.overnight){s.call=await phoneStore({op:'nightMute',id,muted:s.muted});if(s.muted)await stopComfort(s,true);}s.sounds?.mute(s.muted);s.buffer=[];s.bufferBytes=0;s.segmentStart=s.captureMs;s.clean=true;s.overlap=false;s.overflow=false;publish(s,{type:'partial',text:''});publish(s,{type:'state',call:snapshot(s)});return {muted:s.muted};},
     audio(id,bytes,{sequence,clean=false,sounds,epoch}={}){const s=requireCall(id);
       if(s.call.overnight && (s.suspending||s.call.overnight.phase==='watch'||!s.stt||((s.call.overnight.epoch>0||epoch!==undefined)&&epoch!==s.call.overnight.epoch)))return {accepted:false};
       if(!alive(s)||!Buffer.isBuffer(bytes)||bytes.length<2||bytes.length>16000||bytes.length%2||!Number.isInteger(sequence)||sequence<0)throw Error('phone_audio_invalid');if(sequence!==(s.audioSequence||0))throw Error('phone_audio_order');if(sequence===0){s.captureMs=Math.max(0,time(s)-bytes.length/32);s.segmentStart=s.captureMs;}s.audioSequence=sequence+1;

@@ -52,6 +52,7 @@ def refresh_batches(db, changes):
 
 def observe(db, payload, register):
     from nightRecords.storage import attach_health, exists, morning, stamp
+    from nightRecords import morning_voice
     row = db.execute("SELECT state_json FROM autonomous_observations WHERE source='sleep'").fetchone()
     state = json.loads(row[0]) if row else {}
     observed = payload["observed_at"]
@@ -61,6 +62,8 @@ def observe(db, payload, register):
     readable = payload.get("readable") is True
     armed = state.get("armed_at") if state.get("readable") else None
     if not readable:
+        if morning_voice.exists(db):
+            db.execute("UPDATE night_morning_voice SET state='expired' WHERE state='pending'")
         if exists(db,"night_health"):
             db.execute("DELETE FROM night_health")
             for old in db.execute("SELECT id,facts_json,matched_json FROM autonomous_events WHERE source='overnight'").fetchall():
@@ -84,10 +87,18 @@ def observe(db, payload, register):
             ident = "sleep:" + hashlib.sha256(record["record_id"].encode()).hexdigest()
             fact = {"kind": "sleep_ended", "start_time": record["start_time"], "end_time": end,
                     "duration_hours": record.get("value_num"), "meaning": "sleep_session_record_ended"}
+            linked = exists(db, "night_health") and db.execute(
+                "SELECT 1 FROM night_health WHERE record_id=?", (record["record_id"],)).fetchone()
             night = attach_health(db, record)
             if night:
                 if night["ended"] is not None:
                     morning(db, night, payload.get("enabled") is True, stamp(now))
+                else:
+                    eligible = bool(payload.get("enabled") is True and armed and end >= armed and recent(end, now))
+                    first = not linked and ident not in known
+                    if first and eligible and has_sleep_opportunity(db, fact):
+                        eligible = False
+                    morning_voice.observe(db, night, record["record_id"], stamp(end), eligible, first)
                 continue
             previous = sleep_facts(known[ident]) if ident in known else []
             related = [f for row in known.values() for f in sleep_facts(row) if overlaps(f, fact)]

@@ -13,7 +13,7 @@ import java.util.concurrent.*;
 final class NightPhone implements NightDetector.Listener {
     private final PhoneForegroundService service;
     private final NightJournal journal;
-    private final String id,base,token;
+    private final String id,base,token,windowTag;
     private final long startedAt;
     private final NightDetector detector;
     private final ScheduledExecutorService control=Executors.newSingleThreadScheduledExecutor();
@@ -32,7 +32,7 @@ final class NightPhone implements NightDetector.Listener {
     private long playbackStarted, lastRecoveryMs, lastFirstAudioMs;
 
     NightPhone(PhoneForegroundService s,String id,String base,String token,String assistantName,JSONObject call)throws Exception{
-        service=s;this.id=id;this.base=base;this.token=token;this.assistantName=assistantName;
+        service=s;this.id=id;this.base=base;this.token=token;this.assistantName=assistantName;this.windowTag=call.getString("window_tag");
         long start=0;
         NightJournal available=null;
         try{
@@ -125,6 +125,12 @@ final class NightPhone implements NightDetector.Listener {
             apply(call,false);
             if("conversation".equals(call.getJSONObject("overnight").optString("phase")) && watch)
                 apply(service.nightPost("/watch",new JSONObject()),false);
+            synchronized(this){
+                if(call.optBoolean("morningGreeting") && watch && !offline && !closed && pending==null
+                        && !service.isMuted() && !service.isPlaying()){
+                    queueWake("sleep-report-morning","morning","",null,null);
+                }
+            }
             service.rememberNight(call);service.emitNightView();
             syncAsync();
         }catch(Exception e){if(watch)lost();}
@@ -155,10 +161,10 @@ final class NightPhone implements NightDetector.Listener {
             try{
                 if(journal!=null)try{journal.add(at,kind,pcm,text.isEmpty()?null:text);}
                 catch(RuntimeException failure){missingRecord=true;}
-                if(pending!=null)return;
+                if(pending!=null && !morningPending())return;
                 if(kind.equals("speech") && NightIntent.addressed(text,keyword.isEmpty()?assistantName:keyword,previous,confidence))
                     wake(UUID.randomUUID().toString(),text,null,null);
-                else if(concern && comfort)wake(UUID.randomUUID().toString(),"",kind,null);
+                else if(concern && comfort && pending==null)wake(UUID.randomUUID().toString(),"",kind,null);
             }catch(Exception e){unavailable();}
         }
     }
@@ -167,12 +173,38 @@ final class NightPhone implements NightDetector.Listener {
         degraded=true;service.emitNightView();
     }
     synchronized void wake(String wakeId,String text,String concern,PluginCall typedCall)throws Exception{
+        if(concern==null && morningPending()){
+            if(resumePosting){
+                // Preserve an addressed phrase recognized while the morning media stream is opening.
+                control.execute(()->afterMorning(wakeId,text,typedCall));
+                return;
+            }
+            cancelWake();
+        }
+        queueWake(wakeId,concern==null?"speech":"comfort",text,concern,typedCall);
+    }
+    private boolean morningPending(){return pending!=null && "morning".equals(pending.optString("kind"));}
+    private void afterMorning(String wakeId,String text,PluginCall result){
+        try{
+            synchronized(this){
+                if(closed || service.isMuted())throw new IllegalStateException("wake_unavailable");
+                if(watch){
+                    if(morningPending())cancelWake();
+                    queueWake(wakeId,"speech",text,null,result);
+                    return;
+                }
+            }
+            service.nightPost("/text",new JSONObject().put("window",windowTag).put("requestId",wakeId).put("text",text));
+            if(result!=null)result.resolve();
+        }catch(Exception failure){if(result!=null)result.reject("本次未能恢复交流，请重试。");}
+    }
+    private synchronized void queueWake(String wakeId,String kind,String text,String concern,PluginCall typedCall)throws Exception{
         if(closed || !watch || service.isMuted() || pending!=null)throw new IllegalStateException("wake_unavailable");
         saveCoverage();
         JSONObject summary;
         try{summary=journal==null||missingRecord?new JSONObject().put("available",false):journal.snapshot(true);}catch(Exception e){summary=new JSONObject().put("available",false);}
-        pending=new JSONObject().put("wakeId",wakeId).put("kind",concern==null?"speech":"comfort").put("summary",summary);
-        if(concern==null)pending.put("text",text);else pending.put("concern",concern);
+        pending=new JSONObject().put("wakeId",wakeId).put("kind",kind).put("summary",summary);
+        if("speech".equals(kind))pending.put("text",text);else if(concern!=null)pending.put("concern",concern);
         typed=typedCall;queuedAt=SystemClock.elapsedRealtime();playbackStarted=queuedAt;lastRecoveryMs=0;lastFirstAudioMs=0;notifyAll();
         control.schedule(()->{
             synchronized(this){

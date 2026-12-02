@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {readEffectiveWakeupSettings} from '../wakeupSettings.js';
 import {phoneStore} from '../dukouStore.js';
 import {beginNight, endNight, readNightHealth} from '../nightRecords/service.js';
 import {overnightPreferences, handoff, wakeInput, COMFORT_COOLDOWN_MS, heardMorningGreeting} from './overnight.js';
@@ -70,6 +71,7 @@ export function nightControls({now,alive,openMedia,releaseMedia,emit,replyToWake
         cooldownBefore:new Date(at-COMFORT_COOLDOWN_MS).toISOString()};
       const checked=await phoneStore({...payload,op:'nightCheck'});
       if(checked.outcome==='replayed')return s.call;
+      if(wake.kind==='morning' && (heardMorningGreeting(s.call) || !(await readEffectiveWakeupSettings()).enabled))throw Error('phone_morning_unavailable');
       if(!s.listener || s.suspending)throw Error('phone_not_attached');
       if(s.muted)throw Error('phone_muted');
       const context=handoff(s.call,input.summary,checked.lastWakeAt,at,checked.lastSeq,wake.text);
@@ -78,7 +80,9 @@ export function nightControls({now,alive,openMedia,releaseMedia,emit,replyToWake
       try {
         const [,health]=await Promise.all([openMedia(s),currentHealth(s.call.id)]);
         context.health=health;
+        if(wake.kind==='morning')context.sleepReportEndedAt=new Date(checked.sleepEndedAt).toISOString();
         if(!alive(s)||!s.listener||s.ending||s.suspending||s.muted)throw Error('phone_stale');
+        if(wake.kind==='morning' && !(await readEffectiveWakeupSettings()).enabled)throw Error('phone_morning_unavailable');
         s.call=await phoneStore({...payload,op:'nightResume'});
         if(!alive(s)||!s.listener||s.ending||s.suspending||s.muted)throw Error('phone_stale');
         s.audioSequence=0;s.captureMs=payload.atMs;s.segmentStart=payload.atMs;s.deviceClosing=false;s.lastMediaAt=undefined;

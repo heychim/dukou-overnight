@@ -28,10 +28,12 @@ function intervals(input) {
 
 export function wakeInput(input) {
   if (!input || typeof input.wakeId !== 'string' || !identifier.test(input.wakeId) ||
-      !Number.isSafeInteger(input.epoch) || input.epoch < 0 || !['speech','comfort'].includes(input.kind)) {
+      !Number.isSafeInteger(input.epoch) || input.epoch < 0 || !['speech','comfort','morning'].includes(input.kind)) {
     throw Error('phone_invalid');
   }
   const text = typeof input.text === 'string' ? input.text.trim() : '';
+  if ((input.kind==='morning') !== (input.wakeId==='sleep-report-morning') ||
+      (input.kind==='morning' && (text || input.concern))) throw Error('phone_invalid');
   if (input.kind==='speech' && (!text || text.length>2000)) throw Error('phone_invalid');
   if (input.kind==='comfort' && (text || !['cry','cough'].includes(input.concern))) throw Error('phone_invalid');
   return {wakeId:input.wakeId,epoch:input.epoch,kind:input.kind,text,concern:input.concern};
@@ -100,9 +102,10 @@ export function allowsNightEnd(call, userSegment) {
 }
 
 export function heardMorningGreeting(call) {
-  if(!call.connected_at || !call.ended_at || !Array.isArray(call.lines))return false;
+  if(!call.connected_at || !Array.isArray(call.lines))return false;
   // Check actually played lines. A model draft or a greeting in the user's speech is never delivery.
   const start=Date.parse(call.connected_at), nightStart=Date.parse(call.overnight?.startedAt);
   const heard=call.lines.filter(l=>l.role==='assistant' && start+l.end_ms>=nightStart).map(l=>l.text).join('');
+  if(call.lines.some(l=>l.role==='assistant' && l.id?.startsWith('morning.') && l.text?.trim()))return true;
   return /(?:^|[。！!?？\s，,])(?:早安|早上好|早呀|早啊|good morning)(?:[。！!?？\s，,]|$)/i.test(heard);
 }
