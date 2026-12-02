@@ -88,7 +88,7 @@ public class AndroidPhonePlugin extends Plugin {
     }
     @PermissionCallback private void nightNoticeResult(PluginCall call){
         if(!nightNoticeEnabled(getContext())){
-            call.reject("请在系统设置中允许渡口通知，并打开「通话」通知类别，才能从通知栏结束同眠。");return;
+            call.reject("请在系统设置中允许此应用发送通知，并打开「通话」通知类别，才能从通知栏结束同眠。");return;
         }
         call.resolve();
     }

@@ -1,0 +1,19 @@
+@import './fallback.css';
+@font-face {
+  font-family: 'Dukou Night Serif';
+  src: url('./serif-regular.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+}
+@font-face {
+  font-family: 'Dukou Night Serif';
+  src: url('./serif-medium.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 500;
+}
+@font-face {
+  font-family: 'Dukou Night Mono';
+  src: url('./mono-latin.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+}

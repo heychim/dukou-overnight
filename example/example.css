@@ -1,3 +1,4 @@
+:root{--status-inset:max(var(--android-top,0px),env(safe-area-inset-top,0px))}
 *{box-sizing:border-box}
 html,body,#root{min-height:100%;margin:0}
 body{background:#16212a;color:#e1e9ee;font-family:system-ui,sans-serif}
@@ -7,6 +8,3 @@ button{font:inherit;cursor:pointer}
 .example-actions{display:grid;gap:10px}
 .example-actions button{border:1px solid #71859178;background:#23313b;color:inherit;border-radius:10px;padding:12px;text-align:left}
 .example-home audio{display:block;max-width:100%;margin:6px 0}
-.phone-live{position:relative;min-height:100dvh;isolation:isolate}
-.phone-live-top{display:flex;align-items:center;position:absolute;top:max(env(safe-area-inset-top),12px);right:6%;z-index:2}
-.phone-live-top button{background:transparent;border:0;padding:9px;color:inherit}

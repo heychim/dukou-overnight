@@ -3,6 +3,7 @@ import {createPortal} from 'react-dom';
 import {assistantName} from './preferences.js';
 import CaptionHistory, {captionRows} from './CaptionHistory.jsx';
 import NightWave from './NightWave.jsx';
+import './fonts/type.css';
 import './overnight.css';
 
 export default function OvernightPanel({phone,call,elapsed,toolbar}) {

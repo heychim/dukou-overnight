@@ -4,7 +4,7 @@
 
 ## 换一部手机或手表
 
-每个人运行自己的 Android 客户端和个人 Gateway，使用自己的数据库、服务密钥和设备授权。首次使用，从已有电话入口发起或接受同眠，按 Android 提示允许麦克风和通话通知。健康接入可单独开启。
+接入真实通话需要 Android 客户端、个人 Gateway、自己的服务凭据，以及用户授予的麦克风和通知权限。健康接入可单独开启。
 
 | 手头有什么数据 | 总结页能显示什么 |
 | --- | --- |
@@ -26,7 +26,7 @@
 
 感谢 **Aria & Claude** 的 *ai-hears-your-body*，为渡口的电话声音感知提供了参考：手机在本地识别声音，再把观察交给对话。中文短句转写使用上面的 Vosk。[原项目](https://github.com/Aria-duet/ai-hears-your-body) · [作者说明](https://aria-duet.github.io/ai-hears-your-body/)
 
-睡眠分期的层级和夜间录音的时间标记分别参考 Oura 与 Sleep Cycle。渡口自行绘制图表和默认靛蓝纸纹。公开版使用系统字体。[Oura 睡眠图](https://support.ouraring.com/hc/en-us/articles/4403155260307-Sleep-Graphs) · [Sleep Cycle 夜间录音](https://support.sleepcycle.com/hc/en-us/articles/7858653607580-About-Sleep-Tracking)
+睡眠分期的层级和夜间录音的时间标记分别参考 Oura 与 Sleep Cycle。渡口自行绘制图表和默认靛蓝纸纹。通话页字体沿用原版字形，来源和许可见[第三方说明](../../../THIRD_PARTY.md)。[Oura 睡眠图](https://support.ouraring.com/hc/en-us/articles/4403155260307-Sleep-Graphs) · [Sleep Cycle 夜间录音](https://support.sleepcycle.com/hc/en-us/articles/7858653607580-About-Sleep-Tracking)
 
 ## 源码入口
 

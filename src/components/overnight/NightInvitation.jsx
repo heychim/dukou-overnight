@@ -1,7 +1,7 @@
 import {useState} from 'react';
 import './overnight.css';
 
-export default function NightInvitation({message,phone,onRefresh}) {
+export default function NightInvitation({message,phone,onRefresh,windowTag=message.chatSpaceId ?? 'main'}) {
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const invite = message.nightInvite;
@@ -10,7 +10,7 @@ export default function NightInvitation({message,phone,onRefresh}) {
   async function answer(decision) {
     if (busy) return;
     setBusy(true);setError('');
-    try { await phone.answerNightInvite(invite.id,message.chatSpaceId,decision); }
+    try { await phone.answerNightInvite(invite.id,windowTag,decision); }
     catch (e) { setError(e.message); }
     finally { setBusy(false);onRefresh(); }
   }

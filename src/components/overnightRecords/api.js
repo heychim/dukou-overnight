@@ -11,7 +11,7 @@ export async function nightFetch(path,options) {
   const res=await backendGatewayFetch('/api/nights'+path,{cache:'no-store',...options});
   if(!res.ok) {
     const code=(await res.json().catch(()=>({}))).error?.message;
-    const message=res.status===404?'原始录音或记录已不可用。':code==='night_audio_local'?'录音仍在原手机上，请稍后重试，或在原手机打开渡口。':'暂时无法读取同眠记录，请检查连接。';
+    const message=res.status===404?'原始录音或记录已不可用。':code==='night_audio_local'?'录音仍在原手机上，请稍后重试，或在录音的手机上打开应用。':'暂时无法读取同眠记录，请检查连接。';
     throw Object.assign(new Error(message),{status:res.status,code});
   }
   return res;

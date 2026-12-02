@@ -11,7 +11,7 @@ export default function NightEventRow({entry,onUpdated,inline=false}) {
     try {
       if(kind==='share') {
         await ensureAudio(clip);await nightFetch(clipPath(clip)+'/share',post({requestId:request}));
-        setNotice('已发送到'+(clip.window==='bed'?'床':'我们')+'窗口');window.dispatchEvent(new Event('dukou:phone-history'));
+        setNotice('已发送到聊天');window.dispatchEvent(new Event('dukou:phone-history'));
       } else {
         await nightFetch(clipPath(clip),{method:'DELETE'});
         if(onAndroid()) {

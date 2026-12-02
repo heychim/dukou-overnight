@@ -70,7 +70,7 @@ function Journal({night,refresh,selected}) {
     </section>
     <section><h2>当晚交流</h2>
       {night.lines.length ? <ol className="report-events">{night.lines.map(l=><li key={l.id}><time>{clock(Date.parse(l.connected_at)+l.start_ms)}</time>
-        <div><small>{l.role==='user'?(names.userName || '你'):l.role==='assistant'?(names.duName || '对方'):'声音事件'}</small><p>{l.text}</p>
+        <div><small>{l.role==='user'?(names.userName || '你'):l.role==='assistant'?(names.assistantName || '对方'):'声音事件'}</small><p>{l.text}</p>
         {l.description && <small>声学观察 · {l.description}</small>}</div></li>)}</ol> : <p>暂无交流记录</p>}
     </section>
   </>;

@@ -1,17 +1,13 @@
 .phone-live.night-active {
   --night-left: max(9%, calc((100% - 440px) / 2), env(safe-area-inset-left, 0px));
-  background:
-    radial-gradient(ellipse at 48% 33%, #f0eee5ad, transparent 26%),
-    radial-gradient(ellipse at 20% 26%, #869aacb3, transparent 48%),
-    radial-gradient(ellipse at 67% 44%, #b1bbc9b8, transparent 36%),
-    conic-gradient(from 140deg at 43% 35%, #53687d, #8197a7, #43586d 36%, #a9b6b8 54%, #546980 69%, #53687d);
+  background: #293848 url('./night-refraction.webp') center / cover no-repeat;
 }
 .phone-live.night-active .phone-canvas { inset: 0; width: 100%; height: 100%; transform: none !important; }
 .phone-live.night-active .phone-live-top,.phone-live.night-active .phone-live-top button { color: #f0efea; }
 .overnight-panel {
   position: absolute; inset: 0; color: #f3f0e9;
   background: linear-gradient(180deg,rgba(16,29,45,.33),rgba(24,35,50,.13) 33%,rgba(17,29,44,.55) 59%,rgba(13,23,34,.71));
-  font-family: 'Noto Serif SC','Call Full Serif',serif;
+  font-family: 'Dukou Night Serif','Dukou Night Full Serif',serif;
 }
 .overnight-panel::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: #071420; opacity: 0; transition: opacity .8s; }
 .overnight-panel.is-watch::before { opacity: .33; }
@@ -19,7 +15,7 @@
 .overnight-panel h2,.overnight-panel p { margin: 0; }
 /* Align the first visible stroke of 同 with the timer digits. */
 .overnight-panel h2 { margin-inline-start: -.1em; font-size: clamp(40px,11vw,54px); font-weight: 400; line-height: 1.45; letter-spacing: .16em; text-shadow: 0 1px 12px #1c2d39; }
-.overnight-duration { display: block; margin-top: 10px; font: 12px/1.5 'IBM Plex Mono',monospace; font-variant-numeric: tabular-nums; letter-spacing: .18em; }
+.overnight-duration { display: block; margin-top: 10px; font: 12px/1.5 'Dukou Night Mono',monospace; font-variant-numeric: tabular-nums; letter-spacing: .18em; }
 .overnight-listening { position: absolute; top: 48%; inset-inline: 6%; text-align: center; }
 .night-wave { position: relative; display: flex; align-items: center; justify-content: space-evenly; height: 64px; width: 78%; max-width: 255px; margin: 0 auto; }
 .night-wave::before { content: ''; position: absolute; inset: 50% 0 auto; height: 1px; background: linear-gradient(90deg,transparent,#d9e5e49e 18%,#e6eeeeb5 75%,transparent); }
@@ -42,14 +38,14 @@
 .night-active .phone-live-top > [role=status] { order: 1; flex-basis: 100%; }
 .overnight-tools { margin-inline-start: auto; display: flex; align-items: center; gap: 4px; }
 .overnight-tools button { justify-content: center; font-size: 12px; }
-.night-history { position: fixed; inset: auto 0 max(8px,env(safe-area-inset-bottom)); margin: 0 auto; width: min(calc(100% - 20px), 540px); max-width: 100%; max-height: min(58dvh, 560px); padding: 0; border: 0; border-radius: 28px; color: var(--attach-ink); background: var(--attach-tint); box-shadow: inset 0 0 0 1px #e7eef433, 0 8px 28px #101a2529; font: 14px/1.65 'Noto Serif SC','Call Full Serif',serif; }
+.night-history { position: fixed; inset: auto 0 max(8px,env(safe-area-inset-bottom)); margin: 0 auto; width: min(calc(100% - 20px), 540px); max-width: 100%; max-height: min(58dvh, 560px); padding: 0; border: 0; border-radius: 28px; color: var(--attach-ink); background: var(--attach-tint); box-shadow: inset 0 0 0 1px #e7eef433, 0 8px 28px #101a2529; font: 14px/1.65 'Dukou Night Serif','Dukou Night Full Serif',serif; }
 .night-history[open] { display: flex; flex-direction: column; }
 .night-history::backdrop { background: rgba(10,19,33,.18); }
 .overnight-panel:has(.night-history[open]) :is(.overnight-listening,footer) { visibility: hidden; }
 .overnight-panel > svg.dk-attach__filter { position: absolute; pointer-events: none; }
 .night-history header { display: flex; align-items: center; justify-content: space-between; padding: 10px 20px; border-bottom: 1px solid #c2d0df26; }
 .night-history h3 { margin: 0; font-weight: 500; font-size: 16px; }
-.night-history button { color: inherit; min-height: 44px; padding: 0 8px; border: 0; background: transparent; }
+.night-history button { min-height: 44px; padding: 0 8px; border: 0; background: transparent; }
 .night-history-lines { overflow-y: auto; overscroll-behavior: contain; padding: 12px 24px max(20px,env(safe-area-inset-bottom)); }
 .night-history-lines p { margin: 0 0 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .night-history-lines p span { display: block; color: #d8e2ea; font-size: 11px; }

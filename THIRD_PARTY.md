@@ -14,7 +14,9 @@ Web 端使用 React、React DOM、Capacitor，构建使用 Vite 及其 React 插
 
 实际通话使用 ElevenLabs Scribe 和 TTS，以及宿主配置的对话模型。源码提供调用代码；账号、服务使用权和调用额度由部署者自己配置。[ElevenLabs 实时转写](https://elevenlabs.io/docs/eleven-api/guides/how-to/speech-to-text/realtime/server-side-streaming)
 
+通话页的中文使用 Noto Serif CJK SC 2.002 的 Regular 和 Medium，从官方字库提取原版界面使用的字符。其余中文按需加载原前端采用的 Fontsource Noto Serif SC 5.3.1 字符分包。计时使用 IBM Plex Mono 400 的拉丁字形。字体均按 SIL OFL 1.1 分发。[Noto 官方版本](https://github.com/notofonts/noto-cjk/releases/tag/Serif2.002) · [Noto 许可](src/components/overnight/fonts/OFL-noto.txt) · [IBM Plex 许可](src/components/overnight/fonts/OFL-plex.txt)
+
 ## 实际参考与致谢
 
 - Aria & Claude 的 **ai-hears-your-body** 为电话声音感知提供了实现思路。它对应本地声音观察交给对话的做法；中文语音转文字由上表的 Vosk 完成。[原项目](https://github.com/Aria-duet/ai-hears-your-body)
-- **Oura** 的分期图层级与 **Sleep Cycle** 的夜间声音时间标记，是总结页实际采用的视觉参考。图表由渡口自行绘制，默认靛蓝纸纹由 SVG 程序生成，通话背景由 CSS 绘制，字体取自用户系统。[Oura 睡眠图](https://support.ouraring.com/hc/en-us/articles/4403155260307-Sleep-Graphs) · [Sleep Cycle 睡眠追踪](https://support.sleepcycle.com/hc/en-us/articles/7858653607580-About-Sleep-Tracking)
+- **Oura** 的分期图层级与 **Sleep Cycle** 的夜间声音时间标记，是总结页实际采用的视觉参考。图表由渡口自行绘制，默认靛蓝纸纹由 SVG 程序生成，通话页使用渡口按参考生成的[雾蓝折光背景](src/components/overnight/night-refraction.webp)。[Oura 睡眠图](https://support.ouraring.com/hc/en-us/articles/4403155260307-Sleep-Graphs) · [Sleep Cycle 睡眠追踪](https://support.sleepcycle.com/hc/en-us/articles/7858653607580-About-Sleep-Tracking)

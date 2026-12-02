@@ -1,0 +1,13 @@
+/* The full-screen phone host rules that apply while overnight mode is active. */
+.phone-preview.night-active { position: fixed; inset: 0; overflow: hidden; z-index: 100; color: #171614; }
+.phone-preview.night-active *, .phone-preview.night-active *::before, .phone-preview.night-active *::after { box-sizing: content-box; }
+.phone-preview.night-active button { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+.phone-preview.night-active button:focus-visible { outline: 1px solid #C4938A; outline-offset: 2px; }
+.night-active .phone-canvas { position: absolute; transform-origin: center; overflow: hidden; }
+.night-active .phone-live-top { position: absolute; z-index: 3; top: calc(10px + var(--status-inset, env(safe-area-inset-top, 0px))); right: 16px; display: flex; align-items: center; font-size: 12px; }
+.phone-live.night-active, .night-active .phone-live-top button { font-family: 'Dukou Night Serif','Dukou Night Full Serif',serif; }
+:where(.night-active) .phone-live-top button { display: flex; align-items: center; justify-content: flex-start; border: 0; border-radius: 3px; background: transparent; padding: 10px 6px; min-width: 44px; min-height: 44px; }
+:where(.night-active button, .night-active input) { font: inherit; }
+.night-active button:disabled { opacity: .45; }
+
+:where(.night-active button) { color: inherit; }

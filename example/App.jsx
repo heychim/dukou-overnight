@@ -1,7 +1,8 @@
 import React, {useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {configureOvernight, NightSummary, OvernightPanel} from '../src/index.js';
+import {configureOvernight, NightSummary, OvernightCallView} from '../src/index.js';
 import {exampleLibrary, exampleNight} from './night.js';
+import {WATCH_AFTER_MS} from '../gateway/src/services/phone/overnight.js';
 import './example.css';
 
 let night = exampleNight();
@@ -24,7 +25,7 @@ function observeExampleMeter(_id, receive) {
 function DemoCall({finish}) {
   const [started] = useState(Date.now);
   const [now, setNow] = useState(started);
-  const [toolbar, setToolbar] = useState(null);
+  const [minimized, setMinimized] = useState(false);
   const [speaker, setSpeaker] = useState(false);
   const [call, setCall] = useState({id:'demo-call', phase:'listening', muted:false,
     overnight:{phase:'talk',epoch:0}, lines:initialLines});
@@ -33,6 +34,13 @@ function DemoCall({finish}) {
     return () => clearInterval(timer);
   }, []);
   const watching = call.overnight.phase === 'watch';
+  useEffect(() => {
+    if (watching) return;
+    const timer = setTimeout(() => {
+      setCall(previous => ({...previous, overnight:{...previous.overnight,phase:'watch'}}));
+    },WATCH_AFTER_MS);
+    return () => clearTimeout(timer);
+  },[watching]);
   function toggleWatch() {
     setCall(previous => {
       const resumed = previous.overnight.phase === 'watch';
@@ -52,11 +60,14 @@ function DemoCall({finish}) {
       return true;
     },
   };
-  return <main className="phone-live night-active">
-    <nav className="phone-live-top"><button onClick={toggleWatch}>{watching?'模拟唤回':'模拟守夜'}</button>
-      <div className="overnight-tools" ref={setToolbar}/></nav>
-    <OvernightPanel phone={phone} call={call} elapsed={now-started} toolbar={toolbar}/>
+  if (minimized) return <main className="example-home">
+    <h1>示例聊天</h1>
+    <div className="example-actions">
+      <button onClick={() => setMinimized(false)}>返回同眠</button>
+      <button onClick={() => {toggleWatch(); setMinimized(false);}}>{watching?'模拟唤回':'模拟守夜'}</button>
+    </div>
   </main>;
+  return <OvernightCallView phone={phone} call={call} elapsed={now-started} onBack={()=>setMinimized(true)}/>;
 }
 
 function AudioRef({blob}) {

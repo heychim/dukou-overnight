@@ -1,7 +1,7 @@
 import {getSettings} from '../../store/settings.js';
 
 const storageKey = 'dukou:overnight:preferences';
-export const assistantName = () => getSettings().ui.duName || '';
+export const assistantName = () => getSettings().ui.assistantName || '';
 
 export function nightPreferences() {
   try {

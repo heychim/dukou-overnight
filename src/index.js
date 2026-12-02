@@ -7,3 +7,4 @@ export {default as NightInvitation} from './components/overnight/NightInvitation
 export {default as usePhone} from './components/phone/usePhone.js';
 export {default as NightLocalCollections} from './components/overnightRecords/NightLocalCollections.jsx';
 export {default as NightPickupCard} from './components/overnightRecords/NightPickupCard.jsx';
+export {default as OvernightCallView} from './components/overnight/OvernightCallView.jsx';
