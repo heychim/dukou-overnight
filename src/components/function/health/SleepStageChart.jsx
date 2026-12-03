@@ -1,4 +1,4 @@
-export default function SleepStageChart({stages,compact=false,bands=false}) {
+export default function SleepStageChart({stages,compact=false,bands=false,axisLabel="睡眠分期时间轴"}) {
   const rows = { awake: 22, rem: 58, light: 94, deep: 130, unknown: 145 };
   const labels = { awake: "清醒", rem: "快速眼动", light: "浅睡", deep: "深睡", unknown:"未分期" };
   const present = Object.keys(rows).filter(id => stages.some(stage => stage.id === id));
@@ -9,7 +9,7 @@ export default function SleepStageChart({stages,compact=false,bands=false}) {
   const yFor=id=>compact ? ({awake:13,rem:36,light:59,deep:82}[id] ?? 104) : bands ? 24 + axis.indexOf(id) * 36 : (rows[id] ?? rows.unknown);
   const thickness=compact || bands ? 16 : 4;
   return (
-      <svg viewBox={compact ? "0 0 324 115" : `0 0 324 ${chartHeight}`} role="img" aria-label="睡眠分期时间轴">
+      <svg viewBox={compact ? "0 0 324 115" : `0 0 324 ${chartHeight}`} role="img" aria-label={axisLabel}>
         {!compact && axis.map((stage) => (
           <g key={stage}>
             <text x="0" y={yFor(stage) + 3}>{labels[stage]}</text>

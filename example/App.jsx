@@ -1,16 +1,28 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {configureOvernight, NightSummary, OvernightCallView} from '../src/index.js';
-import {exampleLibrary, exampleNight} from './night.js';
+import {OvernightLocale} from '../src/i18n/overnight.js';
+import {exampleLibrary, exampleNight, localizeExampleNight} from './night.js';
+import {exampleText} from './copy.js';
 import {WATCH_AFTER_MS} from '../gateway/src/services/phone/overnight.js';
 import './example.css';
 
+const languageKey = 'dukou:overnight-demo-language';
+function initialLocale() {
+  try {
+    const saved = localStorage.getItem(languageKey);
+    if (saved === 'en' || saved === 'zh-CN') return saved;
+  } catch { /* The demo also works without storage. */ }
+  return navigator.language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en';
+}
+
+let demoLocale = initialLocale();
 let night = exampleNight();
-const library = exampleLibrary(() => night);
+const library = exampleLibrary(() => night, row => localizeExampleNight(row,demoLocale));
 configureOvernight({gateway:{request:library.request}});
 const initialLines = [
-  {id:'opening', role:'user', text:'窗外的雨停了。'},
-  {id:'answer', role:'assistant', text:'那我们再听一会儿。'},
+  {id:'opening', role:'user', phrase:'opening'},
+  {id:'answer', role:'assistant', phrase:'answer'},
 ];
 
 function observeExampleMeter(_id, receive) {
@@ -22,13 +34,26 @@ function observeExampleMeter(_id, receive) {
   return () => clearInterval(timer);
 }
 
-function DemoCall({finish}) {
+function LanguageButton({locale,onChange}) {
+  const english = locale === 'en';
+  const next = english ? 'zh-CN' : 'en';
+  return <button type="button" className="example-language" lang={next}
+    aria-label={english ? '切换到中文' : 'Switch to English'} onClick={() => onChange(next)}>
+    {english ? '中文' : 'EN'}
+  </button>;
+}
+
+function DemoCall({locale,languageControl,finish}) {
+  const t = key => exampleText(locale,key);
   const [started] = useState(Date.now);
   const [now, setNow] = useState(started);
   const [minimized, setMinimized] = useState(false);
   const [speaker, setSpeaker] = useState(false);
   const [call, setCall] = useState({id:'demo-call', phase:'listening', muted:false,
     overnight:{phase:'talk',epoch:0}, lines:initialLines});
+  const lines = useMemo(() => call.lines.map(line => ({
+    ...line,text:exampleText(locale,line.phrase),
+  })),[call.lines,locale]);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
@@ -45,8 +70,8 @@ function DemoCall({finish}) {
     setCall(previous => {
       const resumed = previous.overnight.phase === 'watch';
       const epoch = previous.overnight.epoch + 1;
-      const pair = [{id:'wake-'+epoch,role:'user',text:'你还在吗？'},
-        {id:'reply-'+epoch,role:'assistant',text:'在，刚听见你说话了。'}];
+      const pair = [{id:'wake-'+epoch,role:'user',phrase:'resume'},
+        {id:'reply-'+epoch,role:'assistant',phrase:'reply'}];
       return {...previous, lines:resumed ? [...previous.lines,...pair] : previous.lines,
         overnight:{...previous.overnight,epoch,phase:resumed ? 'talk' : 'watch'}};
     });
@@ -61,44 +86,60 @@ function DemoCall({finish}) {
     },
   };
   if (minimized) return <main className="example-home">
-    <h1>示例聊天</h1>
+    <header><h1>{t('chat')}</h1>{languageControl}</header>
     <div className="example-actions">
-      <button onClick={() => setMinimized(false)}>返回同眠</button>
-      <button onClick={() => {toggleWatch(); setMinimized(false);}}>{watching?'模拟唤回':'模拟守夜'}</button>
+      <button onClick={() => setMinimized(false)}>{t('returnToCall')}</button>
+      <button onClick={() => {toggleWatch(); setMinimized(false);}}>{t(watching?'simulateWake':'simulateWatch')}</button>
     </div>
   </main>;
-  return <OvernightCallView phone={phone} call={call} elapsed={now-started} onBack={()=>setMinimized(true)}/>;
+  return <OvernightCallView phone={phone} call={{...call,lines}} elapsed={now-started}
+    onBack={()=>setMinimized(true)} languageControl={languageControl}/>;
 }
 
-function AudioRef({blob}) {
+function AudioRef({blob,label}) {
   const [url, setUrl] = useState('');
   useEffect(() => {
     const src = URL.createObjectURL(blob);
     setUrl(src);
     return () => URL.revokeObjectURL(src);
   },[blob]);
-  return url && <audio controls aria-label="示例音频" src={url}/>;
+  return url && <audio controls aria-label={label} src={url}/>;
 }
 
 function App() {
+  const [locale,setLocale] = useState(demoLocale);
   const [view,setView] = useState('report');
+  const t = key => exampleText(locale,key);
+  useEffect(() => {
+    document.documentElement.lang=locale;
+    document.title=exampleText(locale,'title');
+  },[locale]);
+  function changeLocale(next) {
+    demoLocale=next;
+    setLocale(next);
+    try {localStorage.setItem(languageKey,next);} catch { /* The choice still applies to this tab. */ }
+  }
   function report(device) {
     night = exampleNight(device);
     setView('report');
   }
-  if (view === 'call') return <DemoCall finish={() => report(true)}/>;
-  return <main className="example-home">
-    <h1>同眠示例</h1>
-    <p>虚构的一晚，包含合成心率和一段提示音。通话演示使用模拟字幕与声波。</p>
-    <div className="example-actions"><button onClick={() => setView('report')}>重看昨夜总结</button>
-      <button onClick={() => report(false)}>体验无设备数据</button>
-      <button onClick={() => report(true)}>载入完整示例</button>
-      <button onClick={() => setView('call')}>模拟同眠通话</button></div>
-    {[[library.saved,'示例收藏'],[library.shared,'示例聊天']].map(([items,title])=>
-      items.size>0 && <section key={title}><h2>{title}</h2>
-        {[...items].map(([id,blob]) => <AudioRef key={id} blob={blob}/>)}</section>)}
-    {view==='report' && <NightSummary initial={night} onShown={()=>{}} onClose={() => setView('home')}/>}
-  </main>;
+  const languageControl = <LanguageButton locale={locale} onChange={changeLocale}/>;
+  return <OvernightLocale.Provider value={locale}>
+    {view === 'call' ? <DemoCall locale={locale} languageControl={languageControl} finish={() => report(true)}/> :
+      <main className="example-home">
+        <header><h1>{t('sample')}</h1>{languageControl}</header>
+        <p>{t('description')}</p>
+        <div className="example-actions"><button onClick={() => setView('report')}>{t('reopenReport')}</button>
+          <button onClick={() => report(false)}>{t('noDevice')}</button>
+          <button onClick={() => report(true)}>{t('fullExample')}</button>
+          <button onClick={() => setView('call')}>{t('simulateCall')}</button></div>
+        {[[library.saved,'saved'],[library.shared,'chat']].map(([items,key])=>
+          items.size>0 && <section key={key}><h2>{t(key)}</h2>
+            {[...items].map(([id,blob]) => <AudioRef key={id} blob={blob} label={t('sampleAudio')}/>)}</section>)}
+        {view==='report' && <NightSummary initial={night} onShown={()=>{}} onClose={() => setView('home')}
+          languageControl={languageControl}/>}
+      </main>}
+  </OvernightLocale.Provider>;
 }
 
 createRoot(document.getElementById('root')).render(<App/>);

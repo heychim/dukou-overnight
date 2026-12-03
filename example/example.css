@@ -8,3 +8,18 @@ button{font:inherit;cursor:pointer}
 .example-actions{display:grid;gap:10px}
 .example-actions button{border:1px solid #71859178;background:#23313b;color:inherit;border-radius:10px;padding:12px;text-align:left}
 .example-home audio{display:block;max-width:100%;margin:6px 0}
+.example-home>header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.example-language{white-space:nowrap}
+.example-home>header .example-language,.example-home .night-report .example-language{
+  min-width:44px;min-height:36px;padding:0 6px;border:1px solid #a9c8d13b;border-radius:8px;
+  background:transparent;color:inherit;font:12px system-ui,sans-serif
+}
+.example-home .night-report .example-language{margin:0;min-height:32px;height:auto;width:auto}
+.example-home .night-report nav{display:grid;grid-template-columns:1fr auto 1fr;gap:8px}
+.night-report .report-nav-actions{display:flex;gap:7px;align-items:center;justify-self:end}
+.night-report nav time{text-align:center}
+.phone-live-top .example-language{font-family:system-ui,sans-serif}
+:lang(en) .overnight-heading h2{font-size:clamp(34px,9.5vw,52px);letter-spacing:.055em}
+:lang(en) .night-caption-speaker{letter-spacing:0}
+:lang(en) .report-stages>div{grid-template-columns:6.25em minmax(0,1fr)}
+.night-report .night-actions{flex-wrap:wrap}

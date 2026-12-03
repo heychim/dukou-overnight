@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {exampleNight, exampleLibrary, sampleTone} from '../example/night.js';
+import {exampleNight, exampleLibrary, localizeExampleNight, sampleTone} from '../example/night.js';
 import {summarizeSleep} from '../gateway/src/services/nightRecords/report.js';
 import {wakeInput,handoff} from '../gateway/src/services/phone/overnight.js';
 
@@ -59,4 +59,29 @@ test('example clip references survive candidate deletion and retries',async () =
     assert.equal(saved.size,sampleTone().size);
     assert.equal((await saved.slice(0,4).text()),'RIFF');
   }
+});
+
+
+test('switching the sample language preserves night data and deleted or saved clips',async () => {
+  const night=exampleNight(), base='/api/nights/'+night.id;
+  let locale='zh-CN';
+  const library=exampleLibrary(()=>night,row=>localizeExampleNight(row,locale));
+  const read=async()=> (await (await library.request(base)).json()).night;
+  const original=await read();
+  assert.equal((await library.request(base+'/clips/sample-tone/collect',
+    {method:'POST',body:JSON.stringify({requestId:'language-demo'})})).status,200);
+  await library.request(base+'/clips/sample-tone',{method:'DELETE'});
+
+  locale='en';
+  const english=await read();
+  assert.equal(english.lines[0].text,'The rain has stopped.');
+  assert.equal(english.events[0].clip.title,'Sample tone');
+  assert.equal(english.events[0].clip.available,false);
+  assert.deepEqual(english.sleep,original.sleep);
+  assert.deepEqual(english.heart,original.heart);
+  locale='zh-CN';
+  const chinese=await read();
+  assert.equal(chinese.lines[0].text,original.lines[0].text);
+  assert.equal(chinese.events[0].clip.available,false);
+  assert.equal(library.saved.size,1);
 });

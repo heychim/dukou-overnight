@@ -1,14 +1,15 @@
 import {useEffect,useRef,useState} from 'react';
 import ReportSleep from './ReportSleep.jsx';
 import {getSettings} from '../../store/settings.js';
-import {clock,labelOf,nightFetch} from './api.js';
+import {nightFetch} from './api.js';
+import {useOvernightLocale} from '../../i18n/overnight.js';
 import NightEventRow from './NightEventRow.jsx';
 import './summary.css';
 
-const range=r=>clock(r.start)+' – '+clock(r.end);
-const sources={health_connect:'Health Connect',xiaomi_cloud:'小米云'};
+const range=(r,clock)=>clock(r.start)+' – '+clock(r.end);
 
 function HeartFigure({heart}) {
+  const {t,clock}=useOvernightLocale();
   const start=heart.ranges[0].start,end=heart.ranges.at(-1).end;
   const span=Math.max(1,end-start);
   const x=at=>23+275*(at-start)/span;
@@ -31,53 +32,56 @@ function HeartFigure({heart}) {
     if(t-start>span*.14 && end-t>span*.14)ticks.push(t);
   }
   if(end>start)ticks.push(end);
-  return <figure><svg viewBox="0 0 300 91" role="img" aria-label={heart.chart?'五分钟采样平均心率趋势':'每小时采样平均心率趋势'}>
+  return <figure><svg viewBox="0 0 300 91" role="img" aria-label={t(heart.chart?'fiveMinuteHeart':'hourlyHeart')}>
     {levels.map(bpm=><g key={bpm}><path d={'M23 '+y(bpm)+'H298'} className="report-rule"/>
       <text x="17" y={y(bpm)} dy=".32em" textAnchor="end" className="report-heart-scale">{bpm}</text></g>)}
     <path d={line} className="report-heart-line"/>
-    {points.map((p,i)=>!p.connected && !points[i+1]?.connected && <circle key={p.at} cx={x(p.at)} cy={y(p.average)} r="1.35"><title>{clock(p.at)} · {p.average} 次/分</title></circle>)}
+    {points.map((p,i)=>!p.connected && !points[i+1]?.connected && <circle key={p.at} cx={x(p.at)} cy={y(p.average)} r="1.35"><title>{clock(p.at)} · {p.average} {t('bpm')}</title></circle>)}
   </svg><figcaption className="report-clock">{ticks.map(t=><time key={t} style={{left:x(t)/3+'%'}}>{clock(t)}</time>)}</figcaption></figure>;
 }
 
 function Heart({heart}) {
-  if(!heart || heart.status==='unavailable')return <p>心率暂时无法读取。</p>;
+  const {t,clock,list}=useOvernightLocale();
+  if(!heart || heart.status==='unavailable')return <p>{t('heartUnavailable')}</p>;
   const {count,trend,gaps}=heart;
   return <>
-    {heart.basis==='call' && <small>按同眠起止时间 · {heart.ranges.map(range).join('、')}</small>}
+    {heart.basis==='call' && <small>{t('callRange')} · {list(heart.ranges.map(r=>range(r,clock)))}</small>}
     {count ? <>
-      <div className="report-pulse"><div role="group" aria-label="平均心率"><strong>{heart.average}</strong><small>次/分</small></div>
-        <dl><div><dt>最低</dt><dd>{heart.min.bpm} <time>{clock(heart.min.at)}</time></dd></div>
-        <div><dt>最高</dt><dd>{heart.max.bpm} <time>{clock(heart.max.at)}</time></dd></div></dl></div>
+      <div className="report-pulse"><div role="group" aria-label={t('averageHeart')}><strong>{heart.average}</strong><small>{t('bpm')}</small></div>
+        <dl><div><dt>{t('low')}</dt><dd>{heart.min.bpm} <time>{clock(heart.min.at)}</time></dd></div>
+        <div><dt>{t('high')}</dt><dd>{heart.max.bpm} <time>{clock(heart.max.at)}</time></dd></div></dl></div>
       <HeartFigure heart={heart}/>
-      <small>{count} 个样本 · {heart.sources.map(s=>sources[s]).join('、')}</small>
-      <details><summary>分时平均</summary>{trend.map(b=><p key={b.start}>{range(b)}　{b.average} 次/分 · {b.count} 个样本</p>)}</details>
-    </> : <p>这段时间没有心率样本。</p>}
-    {gaps.length>0 && <details><summary>无采样时段 · {gaps.length} 段</summary>{gaps.map(g=><p key={g.start}>{range(g)}</p>)}</details>}
-    {count>0 && <small>连续 15 分钟无样本记为缺口。</small>}
+      <small>{t('samples',count)} · {list(heart.sources.map(s=>s==='health_connect'?'Health Connect':s==='xiaomi_cloud'?t('xiaomiCloud'):s))}</small>
+      <details><summary>{t('hourlyAverage')}</summary>{trend.map(b=><p key={b.start}>{range(b,clock)} · {b.average} {t('bpm')} · {t('samples',b.count)}</p>)}</details>
+    </> : <p>{t('heartEmpty')}</p>}
+    {gaps.length>0 && <details><summary>{t('missingSamples',gaps.length)}</summary>{gaps.map(g=><p key={g.start}>{range(g,clock)}</p>)}</details>}
+    {count>0 && <small>{t('gapRule')}</small>}
   </>;
 }
 
 function Journal({night,refresh,selected}) {
+  const {t,clock,sound}=useOvernightLocale();
   const names=getSettings().ui;
   return <>
-    <section><h2>夜间声音</h2>
-      <p>{Object.entries(night.counts).map(([key,n])=>labelOf(key)+' '+n).join(' · ') || '暂无声音事件'}</p>
+    <section><h2>{t('nightSounds')}</h2>
+      <p>{Object.entries(night.counts).map(([key,n])=>sound(key)+' '+n).join(' · ') || t('noSoundEvents')}</p>
       <ol className="report-events">{night.events.filter(e=>e.id!==selected?.id).map(e=><NightEventRow key={e.id} entry={e} onUpdated={refresh}/>)}</ol>
     </section>
-    <section><h2>监听记录</h2>
-      <details><summary>实际监听 · {night.coverage.length} 段</summary>{night.coverage.map(r=><p key={r.start}>{range(r)}</p>)}</details>
-      {night.gaps.length ? <details><summary>监听缺口 · {night.gaps.length} 段</summary>{night.gaps.map(r=><p key={r.start}>{range(r)}</p>)}</details> : <p>暂无已记录的监听缺口</p>}
+    <section><h2>{t('listeningLog')}</h2>
+      <details><summary>{t('listeningPeriods',night.coverage.length)}</summary>{night.coverage.map(r=><p key={r.start}>{range(r,clock)}</p>)}</details>
+      {night.gaps.length ? <details><summary>{t('listeningGaps',night.gaps.length)}</summary>{night.gaps.map(r=><p key={r.start}>{range(r,clock)}</p>)}</details> : <p>{t('noListeningGaps')}</p>}
     </section>
-    <section><h2>当晚交流</h2>
+    <section><h2>{t('conversation')}</h2>
       {night.lines.length ? <ol className="report-events">{night.lines.map(l=><li key={l.id}><time>{clock(Date.parse(l.connected_at)+l.start_ms)}</time>
-        <div><small>{l.role==='user'?(names.userName || '你'):l.role==='assistant'?(names.assistantName || '对方'):'声音事件'}</small><p>{l.text}</p>
-        {l.description && <small>声学观察 · {l.description}</small>}</div></li>)}</ol> : <p>暂无交流记录</p>}
+        <div><small>{l.role==='user'?(names.userName || t('you')):l.role==='assistant'?(names.assistantName || t('companion')):t('soundEvent')}</small><p>{l.text}</p>
+        {l.description && <small>{t('soundObservation')} · {l.description}</small>}</div></li>)}</ol> : <p>{t('noConversation')}</p>}
     </section>
   </>;
 }
 
-export default function NightSummary({initial,onClose,onShown}) {
-  const [night,setNight]=useState(null),[error,setError]=useState(''),[revision,setRevision]=useState(0);
+export default function NightSummary({initial,onClose,onShown,languageControl}) {
+  const {locale,t,clock,date}=useOvernightLocale();
+  const [night,setNight]=useState(null),[error,setError]=useState(null),[revision,setRevision]=useState(0);
   const dialog=useRef(null);
   const acknowledged=useRef(false);
   const [selectedId,setSelectedId]=useState(null);
@@ -106,11 +110,11 @@ export default function NightSummary({initial,onClose,onShown}) {
     (async()=>{
       try {
         const data=await (await nightFetch('/'+encodeURIComponent(initial.id)+'?chart=1',{signal:c.signal})).json();
-        if(!c.signal.aborted){setNight(data.night);setError('');}
-      } catch(e){if(!c.signal.aborted)setError(e.message);}
+        if(!c.signal.aborted){setNight(data.night);setError(null);}
+      } catch(e){if(!c.signal.aborted)setError(e);}
     })();
     return ()=>c.abort();
-  },[initial.id,revision]);
+  },[initial.id,revision,locale]);
   useEffect(()=>{
     const visible=()=>{if(!document.hidden)refresh();};
     for(const event of ['online','dukou:night-records','dukou:android-health-sync'])window.addEventListener(event,visible);
@@ -128,15 +132,15 @@ export default function NightSummary({initial,onClose,onShown}) {
   const start=night?.startedAt || initial.startedAt,end=night?.endedAt || initial.endedAt;
   return <dialog className="night-report" ref={dialog} aria-labelledby="night-report-title" onCancel={e=>{e.preventDefault();onClose();}}>
     <div className="report-body">
-      <nav><button autoFocus onClick={onClose} aria-label="关闭同眠总结"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg></button>
-        <time>{new Date(start).toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'})}</time>
-        <button onClick={refresh} aria-label="刷新"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 10a7.7 7.7 0 1 0-.8 6M20 4v6h-6"/></svg></button></nav>
-      <header className="report-mast"><h1 id="night-report-title">昨夜，同眠</h1><p>{clock(start)} <span>—</span> {end?clock(end):'进行中'}</p></header>
+      <nav><button autoFocus onClick={onClose} aria-label={t('closeReport')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg></button>
+        <time>{date(start)}</time>
+        <div className="report-nav-actions">{languageControl}<button onClick={refresh} aria-label={t('refresh')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 10a7.7 7.7 0 1 0-.8 6M20 4v6h-6"/></svg></button></div></nav>
+      <header className="report-mast"><h1 id="night-report-title">{t('reportTitle')}</h1><p>{clock(start)} <span>—</span> {end?clock(end):t('inProgress')}</p></header>
       <ReportSleep night={night} start={start} end={end || Date.now()} selected={selected} onSelect={setSelectedId} refresh={refresh}/>
-      {initial.endedAt && night && !night.endedAt && <p role="status">同眠已结束，手机记录正在同步。</p>}
-      {error && <p role="status">{error} 可稍后刷新。</p>}
-      {night ? <><section className="report-heart"><h2>夜间心率</h2><Heart heart={night.heart}/></section><Journal night={night} refresh={refresh} selected={selected}/></> :
-        !error && <p role="status">正在读取当晚记录…</p>}
+      {initial.endedAt && night && !night.endedAt && <p role="status">{t('syncingReport')}</p>}
+      {error && <p role="status">{locale==='zh-CN' && error.message ? error.message+' ' : ''}{t('reportError')}</p>}
+      {night ? <><section className="report-heart"><h2>{t('heartRate')}</h2><Heart heart={night.heart}/></section><Journal night={night} refresh={refresh} selected={selected}/></> :
+        !error && <p role="status">{t('loadingReport')}</p>}
     </div>
   </dialog>;
 }

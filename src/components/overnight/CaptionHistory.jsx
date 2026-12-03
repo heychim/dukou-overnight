@@ -18,7 +18,10 @@ export function captionRows(lines = []) {
   return result;
 }
 
+import {useOvernightLocale} from '../../i18n/overnight.js';
+
 export default function CaptionHistory({rows, name, onDismiss}) {
+  const {t}=useOvernightLocale();
   const dialog = useRef(null);
   const list = useRef(null);
   const following = useRef(true);
@@ -36,12 +39,12 @@ export default function CaptionHistory({rows, name, onDismiss}) {
   useLayoutEffect(() => {
     if (following.current) list.current.scrollTop = list.current.scrollHeight;
   }, [rows]);
-  return <><dialog ref={dialog} className="night-history" style={{...glass, backdropFilter:`url("#${lensId}")`}} aria-label="本次通话字幕" onCancel={e=>{e.preventDefault();onDismiss();}}>
-    <header><h3>本次通话字幕</h3><button type="button" onClick={onDismiss}>收起</button></header>
+  return <><dialog ref={dialog} className="night-history" style={{...glass, backdropFilter:`url("#${lensId}")`}} aria-label={t('callCaptions')} onCancel={e=>{e.preventDefault();onDismiss();}}>
+    <header><h3>{t('callCaptions')}</h3><button type="button" onClick={onDismiss}>{t('closeCaptions')}</button></header>
     <div className="night-history-lines" ref={list} tabIndex={0} onScroll={({currentTarget:el})=>{
       following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 12;
     }}>
-      {rows.map(row=><p key={row.role+':'+row.id}><span>{row.role==='user'?'你':name}</span>{row.text}</p>)}
+      {rows.map(row=><p key={row.role+':'+row.id}><span>{row.role==='user'?t('you'):name}</span>{row.text}</p>)}
     </div>
   </dialog><AttachLens id={lensId} sheet={dialog}/></>;
 }

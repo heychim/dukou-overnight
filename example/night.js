@@ -1,4 +1,6 @@
 import {summarizeSleep,summarizeHeart} from '../gateway/src/services/nightRecords/report.js';
+import {exampleText} from './copy.js';
+
 const minute=60_000;
 const iso=t=>new Date(t).toISOString();
 export function exampleNight(device=true) {
@@ -20,12 +22,19 @@ export function exampleNight(device=true) {
   const heart=summarizeHeart(samples,ranges,device?'sleep':'call',{includeChart:true});
   const id='example-night';
   const at=startedAt+93*minute;
-  const clip={callId:id,clipId:'sample-tone',kind:'rustle',at,window:'main',durationMs:600,available:true,title:'合成示例音'};
+  const clip={callId:id,clipId:'sample-tone',kind:'rustle',at,window:'main',durationMs:600,available:true,title:exampleText('zh-CN','tone')};
   return {id,window:'main',startedAt,endedAt,sleep,heart,counts:{rustle:1},coverage:[
     {start:startedAt+6*minute,end:startedAt+245*minute},{start:startedAt+260*minute,end:endedAt}],
     gaps:[{start:startedAt,end:startedAt+6*minute},{start:startedAt+245*minute,end:startedAt+260*minute}],
     events:[{id:'example-event',kind:'rustle',uncertain:true,at,clip}],
-    lines:[{id:'sample-line',role:'user',text:'窗外的雨停了。',connected_at:iso(startedAt),start_ms:800}]};
+    lines:[{id:'sample-line',role:'user',text:exampleText('zh-CN','opening'),connected_at:iso(startedAt),start_ms:800}]};
+}
+export function localizeExampleNight(night,locale) {
+  if(locale==='zh-CN')return night;
+  return {...night,
+    events:night.events.map(event=>({...event,clip:{...event.clip,title:exampleText(locale,'tone')}})),
+    lines:night.lines.map(line=>({...line,text:exampleText(locale,'opening')})),
+  };
 }
 export function sampleTone() {
   const count=4800;
@@ -37,13 +46,13 @@ export function sampleTone() {
   for(let i=0;i<count;i++)v.setInt16(44+2*i,1200*Math.sin(2*Math.PI*220*i/8000)*Math.sin(Math.PI*i/count)**2,true);
   return new Blob([buffer],{type:'audio/wav'});
 }
-export function exampleLibrary(readRow) {
+export function exampleLibrary(readRow, reportForDisplay = row => row) {
   const saved=new Map(),shared=new Map();
   const json=(v,status=200)=>Response.json(v,{status});
   return {saved,shared,async request(path,options={}) {
     const row=readRow(), base='/api/nights/'+row.id;
     const url=path.split('?')[0], method=options.method || 'GET';
-    if(method==='GET' && url===base) return json({night:row});
+    if(method==='GET' && url===base) return json({night:reportForDisplay(row)});
     if(url==='/api/keepsakes/status') return json({enabled:true});
     const audio=base+'/clips/sample-tone';
     const clip=row.events[0].clip;
