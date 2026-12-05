@@ -46,9 +46,17 @@ A watch is optional. When device data is available, the report shows time and pe
 
 Quiet watch classifies sounds and recognizes short Mandarin phrases on the phone. It keeps only short clips of selected events. The app doesn’t upload a full night of audio or repeatedly call paid models during quiet watch. It uses your configured voice and chat services when conversation resumes online.
 
+## Update — December 6, 2026
+
+- Keep pieces of the same spoken reply together in live captions, caption history, and the overnight report.
+- Avoid entering quiet watch while speech is being processed. A failed reply now lets you keep talking; a lost connection recovers within the same call, preserving the night summary and your latest words.
+- Check for wake-up speech before saving night sound candidates, reducing accidental pickups of you calling your companion. Quiet speech can still be misrecognized.
+- Decode local speech during capture and remove the extra token request before reconnecting online speech recognition. These remove waiting steps; actual device speedups have not yet been measured.
+- Selected mute and speaker buttons now use a subtle blue tint without the pink underline. Both interface languages are preserved.
+
 ## Try the browser demo
 
-The demo needs no account, microphone, or watch. Install Node.js 22.12 or newer, then run:
+The demo needs no account, microphone, or watch. Install Node.js 24 or newer, then run:
 
 ```sh
 git clone https://github.com/heychim/dukou-overnight.git
@@ -93,14 +101,22 @@ The [Gateway directory](gateway/src/services/) contains the call, overnight reco
 
 The host supplies `gateway.baseUrl` and `adminToken` after login. If you disable Gateway-managed collections, implement `gateway.saveLocalPickup(clip, actor, requestId)` to save clips in your own collection. Shared and saved copies are tracked separately from the original candidate. The demo uses an in-memory map for this flow. See [NightHistory](src/components/overnightRecords/NightHistory.jsx) for opening past reports and [NightSummaryHost](src/components/overnightRecords/NightSummaryHost.jsx) for the one-time summary.
 
+### Host integration for this update
+
+Update the frontend, Android module, and Gateway together. The Gateway uses Node.js 24 WebSocket authentication headers; API keys stay on the server. The new `POST /api/phone/:id/reconnect` keeps your existing call authentication and only resumes calls interrupted by a connection failure. Quiet watch does not restart uploads on its own.
+
+Your host’s `dukouStore.js` can import `createPhoneStore` from [phone/store.js](gateway/src/services/phone/store.js), pass in its existing `callWorker`, `canonicalSyncEnabled`, `drainPendingKiwiCanonicalSyncs`, and `drainPendingKiwiInvalidations`, and export the returned function as `phoneStore`. The worker must commit local messages and the durable outbox in one transaction before returning. Build the model context from that local history. Playback receipts, user speech, and wake-up turns then sync in the background; your host remains responsible for retrying pending work, invalidating deleted records, and cleaning up the queue. This adapter does not create a database or a sync service. The original host’s runtime diagnostics are not bundled here.
+
 ## Verification
 
-- `npm test` covers cross-midnight statistics, missing sleep-stage and heart-rate data, context across repeated wake-ups, and clip references.
+- `npm test` covers cross-midnight statistics, missing data, context across repeated wake-ups, clip references, joined captions, end-call confirmation, asynchronous replication, and mock speech-service authentication and cancellation.
 - `python3 -B test/night_storage.py` uses in-memory SQLite to exercise duplicate call ends, late device data, clip deletion, and chat references.
 - `python3 -B test/test_night_morning_voice.py` covers first sync, repeated delivery, old reports, withdrawn permissions, and disabled proactive activity.
-- An Android host can run `:dukou-overnight:testDebugUnitTest` to check wake intent, quiet speech handling, and PCM packaging.
+- An Android host can run `:dukou-overnight:testDebugUnitTest` to check wake intent, incremental PCM decoding, cancellation, queue limits, and failure recovery.
 
-The open-source version has been checked with a clean install, a production build, mobile-sized Chromium, Android Java/Kotlin compilation, and JVM tests. Browser interactions use local resources. Bilingual browser checks covered 320px and 390px mobile widths and a landscape viewport, including missing device data, playing and saving clips, quiet watch, simulated wake-up, caption history, and retaining the selected language after a refresh. Full-night testing on physical devices, actual Health Connect and Xiaomi account integrations, and paid call services are still pending for the open-source version. Background reliability, wearable data coverage, and quiet-speech recognition can vary with the device.
+Verified on December 6, 2026: installation from the lockfile, a production build, 13 JavaScript tests, 7 SQLite tests, Android Java/Kotlin compilation, and 10 JVM tests. Both demo languages were checked at 320px and 390px widths, covering captions, selected controls, caption history, two quiet-watch/wake-up cycles per language, ending a call into the report, and retaining the language after a refresh. All test data was fictional. The browser was restricted to local resources, speech services were mocked locally, and no paid calls were made. The Android module also now declares the Guava dependency needed to compile WorkManager.
+
+Full-night physical-device testing, real Health Connect and Xiaomi accounts, paid calls, and time to first audio still need device testing. The full host service must be integrated through the interfaces above; the browser demo does not verify real microphone capture or background reliability.
 
 ## License
 
@@ -111,5 +127,5 @@ The call uses a blue refraction background and the report uses a generated indig
 ## Credits
 
 - **Sound awareness during calls** draws on Aria & Claude’s [ai-hears-your-body](https://github.com/Aria-duet/ai-hears-your-body), which inspired recognizing sound on the phone and bringing those observations into the conversation.
-- **On-device quiet watch** uses Google’s [YAMNet](https://github.com/tensorflow/models/tree/master/research/audioset/yamnet) for sound classification and [Vosk](https://github.com/alphacep/vosk-api) for offline recognition of short Mandarin phrases.
+- **On-device quiet watch** uses Google’s [YAMNet](https://github.com/tensorflow/models/tree/master/research/audioset/yamnet) for sound classification and [Vosk](https://github.com/alphacep/vosk-api) for offline recognition of short Mandarin phrases. Incremental decoding during capture follows the approach in Vosk’s [Android SpeechService](https://github.com/alphacep/vosk-api/blob/master/android/lib/src/main/java/org/vosk/android/SpeechService.java).
 - **Xiaomi Cloud heart rate** reuses sign-in and heart-rate code from Jenwein’s [mifit](https://github.com/Jenwein/mifit), with parts of the sign-in and request logic originating in kevinkwee’s [Mi-Fitness-Sync](https://github.com/kevinkwee/Mi-Fitness-Sync).

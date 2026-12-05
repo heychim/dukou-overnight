@@ -23,7 +23,7 @@ export default function OvernightPanel({phone,call,elapsed,toolbar}) {
   const seconds = Math.max(0,Math.floor(elapsed / 1000));
   const duration = [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60]
     .map(n=>String(n).padStart(2,'0')).join(':');
-  const phase = call.muted ? t('micMuted') : watch ? t('keepingWatch',spokenName) :
+  const phase = call.muted ? t('micMuted') : night.recovering || night.watchReason==='connection' && watch ? t('recoveringCall') : watch ? t('keepingWatch',spokenName) :
     call.phase==='speaking' ? t('speaking',spokenName) : call.phase==='thinking' ? t('thinking',spokenName) : '';
   async function save(event) {
     event.preventDefault();

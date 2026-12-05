@@ -130,9 +130,10 @@ def summary(db,row, detail=False):
             cutoff=max(0,row['started']-stamp(connected[0]))
             columns={r[1] for r in db.execute('PRAGMA table_info(phone_lines)')}
             description='description' if 'description' in columns else "''"
+            turn_id='turn_id' if 'turn_id' in columns else "''"
             result['lines']=[dict(r) for r in db.execute(f"""SELECT id,role,text,{description} AS description,
-                ? AS connected_at,start_ms FROM phone_lines WHERE call_id=? AND end_ms>=?
-                ORDER BY start_ms,rowid""",(connected[0],row['id'],cutoff))]
+                {turn_id} AS turn_id,message_id,end_ms,? AS connected_at,start_ms FROM phone_lines WHERE call_id=? AND end_ms>=?
+                ORDER BY message_id,rowid""",(connected[0],row['id'],cutoff))]
     return result
 
 

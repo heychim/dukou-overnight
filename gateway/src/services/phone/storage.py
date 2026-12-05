@@ -56,9 +56,10 @@ def snapshot(db, id):
     sounds = [json.loads(r[0]) for r in db.execute('SELECT payload FROM phone_body_sounds WHERE call_id=? ORDER BY at_ms,event_id',(id,))] if row['window_tag']=='bed' else []
     night = db.execute('SELECT * FROM phone_overnight WHERE call_id=?',(id,)).fetchone()
     extra = {'overnight':{'phase':night['phase'],'startedAt':night['started_at'],'watchAt':night['watch_at'],
-                          'epoch':night['epoch'],'comfort':bool(night['comfort']),'keyword':night['keyword']},
+                          'epoch':night['epoch'],'comfort':bool(night['comfort']),'keyword':night['keyword'],
+                          'watchReason':night['watch_reason']},
              'muted':bool(night['muted'])} if night else {}
-    return {**dict(row),**extra,'bodySounds':sounds,'lines':[dict(r,score=json.loads(r['score'])) for r in db.execute('SELECT l.*,m.created_at FROM phone_lines l JOIN messages m ON m.id=l.message_id WHERE l.call_id=? ORDER BY l.start_ms,l.rowid',(id,))]}
+    return {**dict(row),**extra,'bodySounds':sounds,'lines':[dict(r,score=json.loads(r['score'])) for r in db.execute('SELECT l.*,m.created_at FROM phone_lines l JOIN messages m ON m.id=l.message_id WHERE l.call_id=? ORDER BY l.message_id,l.rowid',(id,))]}
 
 
 def project(db,value):
@@ -81,18 +82,25 @@ def action(db,p,*,insert,enqueue,invalidate,refresh,now):
     op=p['op']
     if op in ('list','get') and not exists(db):return {'calls':[]} if op=='list' else None
     schema(db);db.execute('BEGIN IMMEDIATE')
+    # Check and migrate under the writer lock, including concurrent first requests on an old DB.
+    # Original heard receipts stay unchanged; new chunks identify their spoken turn.
+    for table, column, definition in [('phone_lines','turn_id',"TEXT NOT NULL DEFAULT ''"),
+                                      ('phone_pending','turn_id',"TEXT NOT NULL DEFAULT ''"),
+                                      ('phone_overnight','watch_reason',"TEXT NOT NULL DEFAULT 'quiet'")]:
+        if column not in {r[1] for r in db.execute('PRAGMA table_info('+table+')')}:
+            db.execute('ALTER TABLE '+table+' ADD COLUMN '+column+' '+definition)
     if 'description' not in {r[1] for r in db.execute('PRAGMA table_info(phone_lines)')}:
         db.execute("ALTER TABLE phone_lines ADD COLUMN description TEXT NOT NULL DEFAULT ''")
     def record(id,window):
         row=insert(db,{'window_tag':window,'memory_candidate':False,'excluded_from_context':True,'read_by_user':False},'assistant','通话记录')
         db.execute('UPDATE phone_calls SET record_message_id=? WHERE id=?',(row['id'],id))
-    def line(call,id,role,text,start,end,score,description=''):
+    def line(call,id,role,text,start,end,score,description='',turn_id=''):
         old=db.execute('SELECT * FROM phone_lines WHERE call_id=? AND id=?',(call['id'],id)).fetchone()
         if old:
             if old['text']!=text:raise ValueError('phone_conflict')
             return dict(old)
         row=insert(db,{'window_tag':call['window_tag'],'read_by_user':True,'read_by_assistant':True},role,text)
-        db.execute('INSERT INTO phone_lines(call_id,id,role,text,start_ms,end_ms,score,message_id,description) VALUES(?,?,?,?,?,?,?,?,?)',(call['id'],id,role,text,start,end,json.dumps(score),row['id'],description))
+        db.execute('INSERT INTO phone_lines(call_id,id,role,text,start_ms,end_ms,score,message_id,description,turn_id) VALUES(?,?,?,?,?,?,?,?,?,?)',(call['id'],id,role,text,start,end,json.dumps(score),row['id'],description,turn_id))
         enqueue(db,call['window_tag'],[row],p.get('canonical_sync_required'));refresh(db,call['window_tag'])
         return dict(row)
     if op=='list':
@@ -103,7 +111,7 @@ def action(db,p,*,insert,enqueue,invalidate,refresh,now):
             night = db.execute('SELECT * FROM phone_overnight WHERE call_id=?',(r['id'],)).fetchone()
             if r['state']=='active' and night:
                 if night['phase']!='watch':
-                    db.execute("UPDATE phone_overnight SET phase='watch',epoch=epoch+1,watch_at=? WHERE call_id=?",(now(),r['id']))
+                    db.execute("UPDATE phone_overnight SET phase='watch',epoch=epoch+1,watch_at=?,watch_reason='connection' WHERE call_id=?",(now(),r['id']))
                 db.execute('UPDATE phone_calls SET generation=generation+1 WHERE id=?',(r['id'],))
                 retained={'call':snapshot(db,r['id']),'settings':json.loads(night['settings']),'lastContact':night['last_contact']}
                 continue
@@ -150,9 +158,14 @@ def action(db,p,*,insert,enqueue,invalidate,refresh,now):
         if not night or call['state']!='active':raise ValueError('phone_closed')
         if op=='nightWatch':
             if night['phase']!='watch':
-                db.execute("UPDATE phone_overnight SET phase='watch',epoch=epoch+1,watch_at=? WHERE call_id=?",(p['at'],p['id']))
+                reason=p.get('reason','quiet')
+                if reason not in ('quiet','connection'):raise ValueError('phone_invalid')
+                db.execute("UPDATE phone_overnight SET phase='watch',epoch=epoch+1,watch_at=?,watch_reason=? WHERE call_id=?",(p['at'],reason,p['id']))
                 db.execute('UPDATE phone_calls SET generation=generation+1 WHERE id=?',(p['id'],))
                 db.execute('DELETE FROM phone_pending WHERE call_id=?',(p['id'],))
+        elif op=='nightReconnect':
+            if night['phase']!='watch' or night['watch_reason']!='connection':raise ValueError('phone_stale')
+            db.execute("UPDATE phone_overnight SET phase='conversation',epoch=epoch+1 WHERE call_id=?",(p['id'],))
         elif op=='nightLease':
             db.execute('UPDATE phone_overnight SET last_contact=? WHERE call_id=?',(p['at'],p['id']))
             return {'outcome':'renewed'}
@@ -229,7 +242,7 @@ def action(db,p,*,insert,enqueue,invalidate,refresh,now):
         return {'outcome':'saved'}
     elif op=='stage':
         if call['state']!='active' or p['generation']!=call['generation']:raise ValueError('phone_stale')
-        db.execute('INSERT INTO phone_pending(call_id,generation,id,text,ends,duration_ms,score) VALUES(?,?,?,?,?,?,?)',(call['id'],p['generation'],p['segment'],p['text'],json.dumps(p['ends']),p['duration'],json.dumps(p.get('score',[]))))
+        db.execute('INSERT INTO phone_pending(call_id,generation,id,text,ends,duration_ms,score,turn_id) VALUES(?,?,?,?,?,?,?,?)',(call['id'],p['generation'],p['segment'],p['text'],json.dumps(p['ends']),p['duration'],json.dumps(p.get('score',[])),p.get('turnId','')))
     elif op=='played':
         pending=db.execute('SELECT * FROM phone_pending WHERE call_id=? AND id=?',(call['id'],p['segment'])).fetchone()
         if not pending or pending['generation']!=call['generation'] or call['state']!='active':return {'outcome':'stale'}
@@ -239,7 +252,7 @@ def action(db,p,*,insert,enqueue,invalidate,refresh,now):
         ends=json.loads(pending['ends']);count=sum(t<=ms for t in ends)
         if count>pending['saved_chars']:
             suffix=pending['text'][pending['saved_chars']:count]
-            if suffix.strip():line(call,p['segment']+':'+str(count),'assistant',suffix,p['at']-ms+ends[pending['saved_chars']],p['at'],[dict(v,at=p['at']-ms+v['at']) for v in json.loads(pending['score']) if pending['played_ms']<v['at']<=ms])
+            if suffix.strip():line(call,p['segment']+':'+str(count),'assistant',suffix,p['at']-ms+ends[pending['saved_chars']],p['at'],[dict(v,at=p['at']-ms+v['at']) for v in json.loads(pending['score']) if pending['played_ms']<v['at']<=ms],turn_id=pending['turn_id'])
         db.execute('UPDATE phone_pending SET played_ms=?,saved_chars=? WHERE call_id=? AND id=?',(ms,count,call['id'],p['segment']))
         return {'outcome':'saved'}
     else:raise ValueError('phone_invalid')

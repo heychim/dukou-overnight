@@ -13,6 +13,7 @@ export async function phoneReply({call,settings,userMessage,internal,cues,signal
   const id=randomUUID(),windowTag=call.window_tag;
   const device=!morning && owner?.device && {...owner.device, signal, live:()=>!signal?.aborted && owner.device.live()};
   const {messages,promptRouter}=await buildStoredPromptMessages({windowTag,payload:settings,currentUserMessage:userMessage,toolDirectoryEnabled:true,phoneEnabled:true,localDeviceEnabled:Boolean(device),reminderContextEnabled:true});
+  if(signal?.aborted)throw Error('phone_cancelled');
   // Internal turns need their own request-only tail, never an old stored utterance.
   if(!userMessage)messages.push({role:'user',content:'[通话内部事件，非用户发言]'});
   messages.splice(messages.length-1,0,{role:'system',content:PHONE_INSTRUCTION});

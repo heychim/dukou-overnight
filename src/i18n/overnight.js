@@ -5,6 +5,7 @@ const copy = {
   chat: ['主聊天', 'Chat'],
   backTo: [label => '返回'+label, label => 'Back to '+label],
   overnight: ['同眠', 'Overnight'],
+  recoveringCall: ['正在恢复通话', 'Reconnecting…'],
   micMuted: ['麦克风已静音', 'Microphone muted'],
   keepingWatch: [name => name+'在守夜', name => name+' is keeping watch'],
   speaking: [name => name+'在说话', name => name+' is speaking'],

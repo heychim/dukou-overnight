@@ -47,14 +47,14 @@ export function nightControls({now,alive,openMedia,releaseMedia,emit,replyToWake
   function watch(s,{forced=false}={}) {
     if (!s.call.overnight || !alive(s)) return Promise.reject(Error('phone_closed'));
     if (s.watchPending) return s.watchPending;
-    if (!forced && (s.busy || s.playing || s.connecting || s.deciding || s.resuming || s.accepting)) return Promise.reject(Error('phone_busy'));
+    if (!forced && (s.busy || s.playing || s.connecting || s.deciding || s.resuming || s.accepting || s.transcribing)) return Promise.reject(Error('phone_busy'));
     if (s.call.overnight.phase==='watch' && !s.resuming) return Promise.resolve(s.call);
     s.suspending=true;
     // Stop the provider immediately even while a network disconnect races opening a recognizer.
     releaseMedia(s);
     const pending=serialize(s,async()=>{
       if(!alive(s)||s.ending) throw Error('phone_closed');
-      s.call=await phoneStore({op:'nightWatch',id:s.call.id,at:new Date(now()).toISOString()});
+      s.call=await phoneStore({op:'nightWatch',id:s.call.id,at:new Date(now()).toISOString(),reason:forced?'connection':'quiet'});
       s.lastActivity=now();
       emit(s);
       return s.call;
@@ -64,6 +64,7 @@ export function nightControls({now,alive,openMedia,releaseMedia,emit,replyToWake
   }
 
   function resume(s,input) {
+    const receivedAt=performance.now();
     const wake=wakeInput(input), digest=createHash('sha256').update(JSON.stringify(wake)).digest('hex');
     return serialize(s,async()=>{
       if(!alive(s)||s.ending||s.hangingUp||!s.call.overnight)throw Error('phone_closed');
@@ -94,7 +95,7 @@ export function nightControls({now,alive,openMedia,releaseMedia,emit,replyToWake
         emit(s);
         // Never put the wake transcript through online STT again. Its one canonical user line
         // was saved with the receipt. A retried request cannot dispatch another model turn.
-        replyToWake(s,wake,context);
+        replyToWake(s,wake,context,receivedAt);
         return s.call;
       } catch(error) {
         releaseMedia(s);
@@ -107,5 +108,25 @@ export function nightControls({now,alive,openMedia,releaseMedia,emit,replyToWake
     });
   }
 
-  return {enable,watch,resume};
+  function reconnect(s) {
+    return serialize(s,async()=>{
+      if(!alive(s)||s.ending||s.hangingUp||!s.call.overnight||!s.listener)throw Error('phone_closed');
+      if(s.call.overnight.phase==='conversation')return s.call;
+      if(s.call.overnight.watchReason!=='connection')throw Error('phone_stale');
+      s.resuming=true;
+      try{
+        await openMedia(s);
+        if(!alive(s)||s.ending||s.suspending||!s.listener)throw Error('phone_stale');
+        s.call=await phoneStore({op:'nightReconnect',id:s.call.id});
+        if(!alive(s)||s.ending||s.hangingUp||s.suspending||!s.listener)throw Error('phone_stale');
+        // A transport epoch is not a new night handoff. Carry an interrupted handoff
+        // forward so the next real user turn can acknowledge it, without replaying a reply.
+        if(s.nightHandoff)s.nightHandoff={...s.nightHandoff,epoch:s.call.overnight.epoch};
+        s.audioSequence=0;s.captureMs=Math.max(0,now()-s.connected);s.segmentStart=s.captureMs;s.deviceClosing=false;s.lastMediaAt=undefined;
+        s.lastActivity=now();emit(s);return s.call;
+      }catch(error){releaseMedia(s);throw error;}
+      finally{s.resuming=false;}
+    });
+  }
+  return {enable,watch,resume,reconnect};
 }

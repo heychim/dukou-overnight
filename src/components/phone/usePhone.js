@@ -11,6 +11,7 @@ export default function usePhone(){
   const active=useRef(null),transport=useRef(null),starting=useRef(null),mounted=useRef(true),lastWindow=useRef('main'),textAttempt=useRef(null);
   function updateCall(c){
     const night = c?.overnight;
+    if(c?.phase==='speaking')setNightNotice('');
     if (night && (c.muted || night.offline || night.phase === 'watch' || active.current?.overnight?.epoch !== night.epoch)) setPartial('');
     if(c&&active.current?.id!==c.id){setSelected(null);setNightNotice('');setSoundPulse(null);setSoundUnavailable(false);setError('');setPartial('');setLevel(0);setSpeaker(false);}active.current=['ringing','active'].includes(c?.state)?c:null;setCall(active.current);}
   function remember(c){

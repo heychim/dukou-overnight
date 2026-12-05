@@ -40,9 +40,17 @@
 
 守夜时，声音分类和中文短句识别在手机上完成，只留部分事件的短片段。安静时没有整夜音频上传，也不会反复调用付费模型；真正恢复在线交谈时才使用配置的语音和对话服务。
 
+## 2026-12-06 更新
+
+- 修复同一句回复被拆成多条字幕的问题，字幕历史和总结里的交流记录也一起合并。
+- 说话和识别期间不再误入守夜；语音失败会提示继续说话，连接中断在原通话恢复，首轮继续带齐当晚摘要和刚才的话。
+- 先判断是否在呼喊对方，再保留夜间声音候选，减少把唤回片段记进拾音的情况；轻声仍可能识别错误。
+- 本地识别改为边收音边处理，在线识别省去临时令牌请求。等待的环节减少了，实际手机速度仍待实测。
+- 静音和扬声器选中改用淡雾蓝色，去掉底部粉色描线；中英文界面都保留。
+
 ## 本地体验
 
-浏览器示例无需账号、麦克风或手表。安装 Node.js 22.12 或更高版本后运行以下命令。
+浏览器示例无需账号、麦克风或手表。安装 Node.js 24 或更高版本后运行以下命令。
 
 ```sh
 git clone https://github.com/heychim/dukou-overnight.git
@@ -75,14 +83,22 @@ npm run dev
 
 [Gateway 目录](gateway/src/services/)保留渡口的通话、夜间记录、晨间衔接与健康适配实现。整套在线服务需要宿主的鉴权、消息和收藏存储、健康数据库、设备管理、自主任务队列和模型调用接口。这里提供模块源码及接口用例，不能仅启动此目录就得到完整的渡口服务器。前端的 `gateway.baseUrl`、`adminToken` 由宿主在登录后传入；关闭 Gateway 收藏时，可提供 `gateway.saveLocalPickup(clip, actor, requestId)` 保存到宿主自己的收藏。业务层记录独立的引用，示例里的 Map 只供体验。应用内打开历史总结和一次性弹出的接法分别见 [NightHistory](src/components/overnightRecords/NightHistory.jsx) 和 [NightSummaryHost](src/components/overnightRecords/NightSummaryHost.jsx)。
 
+### 本次更新的宿主接线
+
+前端、Android 和 Gateway 需一起更新。Gateway 使用 Node.js 24 的 WebSocket 服务端鉴权头，密钥仅留在服务端。新增 `POST /api/phone/:id/reconnect` 继续沿用原电话鉴权，只恢复因连接中断暂停的通话；正常安静守夜不因此重新上传。
+
+宿主的 `dukouStore.js` 可从 [phone/store.js](gateway/src/services/phone/store.js) 引入 `createPhoneStore`，注入现有的 `callWorker`、`canonicalSyncEnabled`、`drainPendingKiwiCanonicalSyncs` 和 `drainPendingKiwiInvalidations`，将返回函数导出为 `phoneStore`。`callWorker` 必须先事务提交本地消息与持久同步队列；模型从该本地历史读取当前发言。播放回执、发言与唤回随后异步同步，宿主原有失败重试、删除失效和队列清理继续负责可靠性。该适配器不会替你创建数据库或同步服务。原宿主的运行记录系统不随本仓复制。
+
 ## 验证
 
-- `npm test` 覆盖跨午夜统计、分期和心率缺失、连续唤回交接与示例录音引用。
+- `npm test` 覆盖跨午夜统计、缺失数据、连续唤回交接、录音引用、字幕分片合并、结束确认、异步同步与模拟语音服务鉴权／取消。
 - `python3 -B test/night_storage.py` 用 SQLite 内存库运行实际归档逻辑，验证重复结束、晚到数据、保存与删除候选、聊天引用的生命周期。
 - `python3 -B test/test_night_morning_voice.py` 覆盖手表首次同步、重传、旧报告、撤回权限和关闭自主活动。
-- Android 宿主可运行 `:dukou-overnight:testDebugUnitTest`。附带的原生单测覆盖唤回意图、轻声音量处理和 PCM 封装。不同手机的后台保活、佩戴数据覆盖和轻声识别表现需用实机观察。
+- Android 宿主可运行 `:dukou-overnight:testDebugUnitTest`。附带的原生单测覆盖唤回意图、增量 PCM 解码、取消、队列上限与失败恢复。不同手机的后台保活、佩戴数据覆盖和轻声识别表现需用实机观察。
 
-公开版已通过干净目录安装、前端构建、移动尺寸 Chromium 页面操作、4 个 JavaScript 用例、7 个 SQLite 用例、Android Java/Kotlin 源码编译和 3 个 JVM 单测。公开通话页与渡口原版在两个手机视口下，以相同声音和字幕对照了通话、守夜、连续两次唤回及字幕历史画面。浏览器流程对外请求为零。本轮中英文界面已在 320px、390px 手机竖屏及横屏验证。覆盖无设备数据、拾音播放与保存、同眠守夜与唤回、字幕历史、切换语言及刷新后的语言记忆。整夜真机、真实 Health Connect / 小米账号和付费通话均待公开版实机验证。
+2026-12-06 复核通过：锁文件安装、前端生产构建、13 项 JavaScript 测试、7 项 SQLite 测试、Android Java/Kotlin 编译与 10 项 JVM 测试。中英文 Demo 在 320px、390px 宽度下验证了字幕、按钮选中、字幕历史、各两轮守夜／唤回、结束进入总结及刷新保留语言。所有数据均为虚构，浏览器只允许本机资源，语音服务使用本机模拟，无付费调用。Android 模块同时补齐了 WorkManager 编译需要的 Guava 依赖。
+
+整夜真机、真实 Health Connect / 小米账号、真实付费通话和恢复至出声耗时仍待实机验证；宿主完整服务需按上述接口配套接入，浏览器 Demo 不验证真实收音或后台保活。
 
 ## 授权
 
@@ -93,5 +109,5 @@ npm run dev
 ## 参考与致谢
 
 - **通话声音感知**参考了 Aria & Claude 的做法，让手机辨认通话里的声音，再把听到的线索带进对话。[ai-hears-your-body](https://github.com/Aria-duet/ai-hears-your-body)
-- **本地守夜**用 Google 的 YAMNet 辨认鼾声、咳嗽等声音，用 Vosk 离线识别中文短句。[YAMNet](https://github.com/tensorflow/models/tree/master/research/audioset/yamnet) · [Vosk](https://github.com/alphacep/vosk-api)
+- **本地守夜**用 Google 的 YAMNet 辨认鼾声、咳嗽等声音，用 Vosk 离线识别中文短句；本次边收音边解码参考了它的 [Android SpeechService](https://github.com/alphacep/vosk-api/blob/master/android/lib/src/main/java/org/vosk/android/SpeechService.java)。[YAMNet](https://github.com/tensorflow/models/tree/master/research/audioset/yamnet) · [Vosk](https://github.com/alphacep/vosk-api)
 - **小米云心率**复用了 Jenwein 的心率读取与登录代码，其中部分登录和请求逻辑源自 kevinkwee 的项目。[mifit](https://github.com/Jenwein/mifit) · [Mi-Fitness-Sync](https://github.com/kevinkwee/Mi-Fitness-Sync)

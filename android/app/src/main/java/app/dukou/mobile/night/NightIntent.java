@@ -13,6 +13,7 @@ public final class NightIntent {
         if(current.isEmpty() || confidence<.58)return false;
         if(REQUEST.matcher(current).find())return true;
         boolean named=!name.isEmpty() && current.startsWith(name);
+        if(named && current.equals(name) && confidence>=.75)return true;
         if(named && ADDRESS.matcher(current.substring(name.length())).find())return true;
         if(named && !name.isEmpty() && prior.equals(name) && confidence>=.75)return true;
         boolean continuing=!prior.isEmpty() && (ADDRESS.matcher(prior).find() || !name.isEmpty()&&prior.equals(name));

@@ -16,9 +16,11 @@ final class NightPhone implements NightDetector.Listener {
     private final String id,base,token,windowTag;
     private final long startedAt;
     private final NightDetector detector;
+    private final NightSpeechBuffer speechCandidates=new NightSpeechBuffer();
     private final ScheduledExecutorService control=Executors.newSingleThreadScheduledExecutor();
     private final ExecutorService sync=Executors.newSingleThreadExecutor();
     private volatile boolean closed,watch,offline,degraded,resumePosting,missingRecord;
+    private boolean recovering,reconnectPosting;
     private volatile String keyword="",assistantName;
     private volatile boolean comfort;
     private volatile int epoch;
@@ -50,9 +52,10 @@ final class NightPhone implements NightDetector.Listener {
         control.scheduleWithFixedDelay(this::heartbeat,45,60,TimeUnit.SECONDS);
     }
     boolean watching(){return watch;}
+    synchronized boolean recovering(){return recovering;}
     int epoch(){return epoch;}
     boolean uploading(){return !watch&&!closed;}
-    synchronized boolean wantsStream(){return !closed && (!watch || pending!=null);}
+    synchronized boolean wantsStream(){return !closed && (!watch || pending!=null || recovering);}
     synchronized void configure(String name,String custom,Boolean enabled){
         if(name!=null)assistantName=name;
         if(custom==null && enabled==null)return;
@@ -84,22 +87,32 @@ final class NightPhone implements NightDetector.Listener {
         if(settingsVersion==0){keyword=config.optString("keyword","");comfort=config.optBoolean("comfort");}
         epoch=next;
         boolean serverWatch="watch".equals(config.optString("phase"));
+        boolean serverRecovery=serverWatch && "connection".equals(config.optString("watchReason"));
         if(!attached && watch && !serverWatch)return; // An offline phone must first reconcile on its new listener.
         if(watch && !serverWatch && pending!=null && !resumePosting){
             // Remote conversation survived the network race. Request an acknowledged fresh watch epoch.
             if(attached){control.execute(()->{try{service.nightPost("/watch",new JSONObject());}catch(Exception e){lost();}});}
             return;
         }
-        boolean changed=watch!=serverWatch;
-        watch=serverWatch;offline=false;
-        if(changed){breakCoverage();detector.reset();service.nightModeChanged();}
+        boolean changed=watch!=serverWatch || recovering!=serverRecovery;
+        watch=serverWatch;offline=false;recovering=serverRecovery;
+        if(changed){speechCandidates.clear();breakCoverage();detector.reset();service.nightModeChanged();}
+        if(attached && recovering && pending==null && !reconnectPosting){
+            reconnectPosting=true;
+            control.execute(()->{
+                try{JSONObject restored=service.nightPost("/reconnect",new JSONObject());synchronized(this){apply(restored,true);service.rememberNight(restored);service.emitNightView();}}
+                catch(Exception error){service.dropNightStream();}
+                finally{synchronized(this){reconnectPosting=false;notifyAll();}}
+            });
+        }
         if(attached && watch && pending!=null && !resumePosting)sendPending();
         notifyAll();
     }
     synchronized void lost(){
         if(closed)return;
         if(!offline||!watch){
-            offline=true;watch=true;detector.reset();breakCoverage();service.nightModeChanged();service.emitNightView();
+            if(!watch)recovering=true;
+            offline=true;watch=true;speechCandidates.clear();detector.reset();breakCoverage();service.nightModeChanged();service.emitNightView();
         }
         notifyAll();
     }
@@ -107,6 +120,7 @@ final class NightPhone implements NightDetector.Listener {
         JSONObject call=new JSONObject(original.toString());
         JSONObject n=call.optJSONObject("overnight");
         if(n!=null){n.put("comfort",comfort).put("keyword",keyword).put("phase",watch?"watch":"conversation").put("offline",offline).put("soundUnavailable",degraded).put("recordUnavailable",missingRecord).put("epoch",epoch);
+            n.put("recovering",recovering);
             if(lastRecoveryMs>0)n.put("recoveryMs",lastRecoveryMs);
             if(lastFirstAudioMs>0)n.put("firstAudioMs",lastFirstAudioMs);
             if(watch)call.put("phase","watch");}
@@ -123,10 +137,10 @@ final class NightPhone implements NightDetector.Listener {
             if(!"active".equals(call.optString("state"))){service.nightEnded(call);return;}
             if(fitMute){service.nightPost("/mute",new JSONObject().put("muted",service.isMuted()));fitMute=false;}
             apply(call,false);
-            if("conversation".equals(call.getJSONObject("overnight").optString("phase")) && watch)
+            if("conversation".equals(call.getJSONObject("overnight").optString("phase")) && watch && !recovering)
                 apply(service.nightPost("/watch",new JSONObject()),false);
             synchronized(this){
-                if(call.optBoolean("morningGreeting") && watch && !offline && !closed && pending==null
+                if(call.optBoolean("morningGreeting") && watch && !recovering && !offline && !closed && pending==null
                         && !service.isMuted() && !service.isPlaying()){
                     queueWake("sleep-report-morning","morning","",null,null);
                 }
@@ -137,12 +151,12 @@ final class NightPhone implements NightDetector.Listener {
     }
     synchronized void audio(byte[] pcm,boolean audible,boolean isWatch) {
         if(closed)return;
-        if(!audible){breakCoverage();return;}
+        if(!audible||recovering){breakCoverage();return;}
         long now=System.currentTimeMillis(),from=now-pcm.length/32;
         if(spanStart==0 || from-spanEnd>650 || now<spanEnd){breakCoverage();spanStart=from;}
         spanEnd=now;
         if(now-lastSaved>=15000){saveCoverage();lastSaved=now;}
-        if(watch && isWatch)detector.offer(pcm,now);
+        if(watch && isWatch && !recovering && pending==null)detector.offer(pcm,now);
     }
     private void saveCoverage(){
         if(journal==null || spanStart==0 || spanEnd<=spanStart)return;
@@ -150,23 +164,37 @@ final class NightPhone implements NightDetector.Listener {
     }
     synchronized void breakCoverage(){saveCoverage();spanStart=0;spanEnd=0;}
     synchronized void muteChanged(){
-        detector.reset();breakCoverage();fitMute=true;
+        detector.reset();speechCandidates.clear();breakCoverage();fitMute=true;
         if(service.isMuted())cancelWake();
     }
     synchronized void muteConfirmed(){fitMute=false;}
     boolean pendingMute(){return fitMute;}
     @Override public void candidate(long at,String kind,byte[] pcm,String text,String previous,double confidence,boolean concern){
         synchronized(this){
-            if(closed||!watch||service.isMuted()||service.isPlaying())return;
+            if(closed||!watch||recovering||service.isMuted()||service.isPlaying())return;
             try{
-                if(journal!=null)try{journal.add(at,kind,pcm,text.isEmpty()?null:text);}
-                catch(RuntimeException failure){missingRecord=true;}
                 if(pending!=null && !morningPending())return;
-                if(kind.equals("speech") && NightIntent.addressed(text,keyword.isEmpty()?assistantName:keyword,previous,confidence))
+                if(kind.equals("speech") && NightIntent.addressed(text,keyword.isEmpty()?assistantName:keyword,previous,confidence)){
+                    speechCandidates.clear();detector.reset();
                     wake(UUID.randomUUID().toString(),text,null,null);
-                else if(concern && comfort && pending==null)wake(UUID.randomUUID().toString(),"",kind,null);
+                    return;
+                }
+                if(kind.equals("speech")){
+                    speechCandidates.add(at,pcm,confidence>=.58?text:null,SystemClock.elapsedRealtime());
+                    control.schedule(this::flushSpeechCandidates,12,TimeUnit.SECONDS);
+                }else{
+                    saveCandidate(at,kind,pcm,text.isEmpty()?null:text);
+                    if(concern && comfort && pending==null)wake(UUID.randomUUID().toString(),"",kind,null);
+                }
             }catch(Exception e){unavailable();}
         }
+    }
+    private void saveCandidate(long at,String kind,byte[] pcm,String text){
+        if(journal!=null)try{journal.add(at,kind,pcm,text);}catch(RuntimeException failure){missingRecord=true;}
+    }
+    private synchronized void flushSpeechCandidates(){
+        if(closed||!watch||recovering||pending!=null||service.isMuted()){speechCandidates.clear();return;}
+        for(NightSpeechBuffer.Candidate c:speechCandidates.ready(SystemClock.elapsedRealtime()))saveCandidate(c.at(),"speech",c.pcm(),c.text());
     }
     @Override public synchronized void unavailable(){
         if(closed||degraded)return;
@@ -200,6 +228,7 @@ final class NightPhone implements NightDetector.Listener {
     }
     private synchronized void queueWake(String wakeId,String kind,String text,String concern,PluginCall typedCall)throws Exception{
         if(closed || !watch || service.isMuted() || pending!=null)throw new IllegalStateException("wake_unavailable");
+        speechCandidates.clear();detector.reset();
         saveCoverage();
         JSONObject summary;
         try{summary=journal==null||missingRecord?new JSONObject().put("available",false):journal.snapshot(true);}catch(Exception e){summary=new JSONObject().put("available",false);}
@@ -253,7 +282,9 @@ final class NightPhone implements NightDetector.Listener {
             catch(Exception ignored){}finally{synchronized(this){syncing=false;}}});
     }
     synchronized void close(boolean serverEnded,boolean deliberate){
-        if(closed)return;closed=true;cancelWake();
+        if(closed)return;
+        if(watch&&!recovering&&pending==null&&!service.isMuted())for(NightSpeechBuffer.Candidate c:speechCandidates.finish())saveCandidate(c.at(),"speech",c.pcm(),c.text());
+        speechCandidates.clear();closed=true;cancelWake();
         long endedAt=System.currentTimeMillis();
         if(startedAt>0)service.getSharedPreferences("phone_calls",Context.MODE_PRIVATE).edit()
             .putString("summary_call",id).putString("summary_origin",base)

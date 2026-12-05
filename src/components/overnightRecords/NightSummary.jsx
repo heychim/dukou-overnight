@@ -1,3 +1,4 @@
+import {transcriptRows} from '../phone/transcript.js';
 import {useEffect,useRef,useState} from 'react';
 import ReportSleep from './ReportSleep.jsx';
 import {getSettings} from '../../store/settings.js';
@@ -72,7 +73,7 @@ function Journal({night,refresh,selected}) {
       {night.gaps.length ? <details><summary>{t('listeningGaps',night.gaps.length)}</summary>{night.gaps.map(r=><p key={r.start}>{range(r,clock)}</p>)}</details> : <p>{t('noListeningGaps')}</p>}
     </section>
     <section><h2>{t('conversation')}</h2>
-      {night.lines.length ? <ol className="report-events">{night.lines.map(l=><li key={l.id}><time>{clock(Date.parse(l.connected_at)+l.start_ms)}</time>
+      {night.lines.length ? <ol className="report-events">{transcriptRows(night.lines).map(l=><li key={l.id}><time>{clock(Date.parse(l.connected_at)+l.start_ms)}</time>
         <div><small>{l.role==='user'?(names.userName || t('you')):l.role==='assistant'?(names.assistantName || t('companion')):t('soundEvent')}</small><p>{l.text}</p>
         {l.description && <small>{t('soundObservation')} · {l.description}</small>}</div></li>)}</ol> : <p>{t('noConversation')}</p>}
     </section>

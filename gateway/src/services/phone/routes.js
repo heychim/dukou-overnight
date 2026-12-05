@@ -19,7 +19,7 @@ export function createPhoneRouter(service){
     const heartbeat=setInterval(()=>res.write(': keepalive\n\n'),10000);heartbeat.unref();
     res.on('close',()=>{clearInterval(heartbeat);detach();});
   }));
-  for(const action of ['overnight','watch','resume'])router.post('/:id/'+action,handle(async(req,res)=>{
+  for(const action of ['overnight','watch','resume','reconnect'])router.post('/:id/'+action,handle(async(req,res)=>{
     res.json(await service[action](req.params.id,req.body || {}));
   }));
   for(const action of ['accept','end','text','played','stopped','mute'])router.post('/:id/'+action,handle(async(req,res)=>{

@@ -33,6 +33,8 @@ public final class NightDetector implements AutoCloseable {
     private long decodedEnd,mediaUntil,decodedGeneration=-1;
     private final float[] normalized=new float[15600];
     private ByteArrayOutputStream utterance;
+    private volatile NightSpeechStream speechStream;
+    private boolean streamingUtterance;
     public NightDetector(Context c, Listener listener) {
         context=c.getApplicationContext();this.listener=listener;
         // Prepare on its own worker; first candidate can still queue while the model opens.
@@ -44,16 +46,22 @@ public final class NightDetector implements AutoCloseable {
         try { analysis.execute(()->{
             if(closed||generation!=g)return;
             if(processedGeneration!=g){
+                cancelSpeech();streamingUtterance=false;
                 frames.clear();utterance=null;hop=0;lastSpeech=0;lastWord=0;speechBlocks=0;reported.clear();previousConcern=0;processedGeneration=g;
             }
             try { frame(pcm,end,g); }
             catch(Exception|LinkageError error){if(!failed){failed=true;listener.unavailable();}}
         }); } catch(RejectedExecutionException ignored){generation++;}
     }
-    public void reset(){generation++;}
+    public void reset(){generation++;cancelSpeech();}
+    private void cancelSpeech(){NightSpeechStream stream=speechStream;if(stream!=null)stream.cancel();}
     private void frame(byte[] pcm,long end,long g)throws Exception {
         frames.addLast(pcm);while(frames.size()>10)frames.removeFirst();
-        if(utterance!=null)utterance.write(pcm);
+        if(utterance!=null){
+            utterance.write(pcm);
+            if(streamingUtterance)speechStream.accept(pcm);
+            else startSpeech(g);
+        }
         if(frames.size()<5 || ++hop<3)return;
         hop=0;
         if(model==null)try(InputStream stream=context.getAssets().open("yamnet.tflite")){model=Yamnet.read(stream);}
@@ -70,7 +78,7 @@ public final class NightDetector implements AutoCloseable {
         boostQuiet(normalized,peak);
         float[] scores=model.predict(normalized);
         if(scores[518]>.30f || scores[132]>.40f) {
-            mediaUntil=end+1800;utterance=null;speechBlocks=0;lastWord=0;return;
+            cancelSpeech();streamingUtterance=false;mediaUntil=end+1800;utterance=null;speechBlocks=0;lastWord=0;return;
         }
         if(end<mediaUntil)return;
         String label=label(scores);
@@ -80,27 +88,24 @@ public final class NightDetector implements AutoCloseable {
                 byte[] recent=flatten();utterance=new ByteArrayOutputStream();utterance.write(recent);
                 utteranceStart=end-recent.length/32;
                 originalStart=end-975;
+                startSpeech(g);
             }
         }
         if(utterance!=null && (end-lastSpeech>=1000 || utterance.size()>=368000)) {
             byte[] bytes=utterance.toByteArray();long at=utteranceStart;
             long speechStart=originalStart;
-            int blocks=speechBlocks;
             utterance=null;speechBlocks=0;
-            if(blocks>0 && decodingNow.compareAndSet(false,true)){
-                lastWord=end;
-                decoding.execute(()->{
-                    NightSpeech.Result result=new NightSpeech.Result("",0);
-                    try{result=speech.recognize(context,bytes);}
-                    catch(Exception|LinkageError error){if(!closed)listener.unavailable();}
-                    finally{decodingNow.set(false);}
-                    if(!closed&&generation==g){
-                        String prior=g==decodedGeneration && speechStart>decodedEnd && speechStart-decodedEnd<12000?previousWords:"";
-                        previousWords=result.confidence()>=.58?result.text():"";decodedEnd=end;decodedGeneration=g;
-                        listener.candidate(at,"speech",bytes,result.text(),prior,result.confidence(),false);
-                    }else{previousWords="";decodedEnd=0;}
+            if(streamingUtterance){
+                streamingUtterance=false;lastWord=end;
+                speechStream.finish(result->{
+                    if(closed||generation!=g)return;
+                    if(result==null){listener.unavailable();result=new NightSpeechStream.Result("",0);}
+                    String prior=g==decodedGeneration && speechStart>decodedEnd && speechStart-decodedEnd<12000?previousWords:"";
+                    previousWords=result.confidence()>=.58?result.text():"";decodedEnd=end;decodedGeneration=g;
+                    listener.candidate(at,"speech",bytes,result.text(),prior,result.confidence(),false);
                 });
-            } else if(generation==g && !closed)listener.candidate(at,"speech",bytes,"","",0,false);
+            }
+            else if(generation==g && !closed)listener.candidate(at,"speech",bytes,"","",0,false);
         }
         if(label==null || "speech".equals(label))return;
         long prior=reported.getOrDefault(label,0L);
@@ -115,6 +120,15 @@ public final class NightDetector implements AutoCloseable {
         }
         byte[] recent=flatten();
         listener.candidate(end-recent.length/32,label,recent,"","",0,comfort);
+    }
+    private void startSpeech(long g){
+        if(!closed && generation==g && decodingNow.compareAndSet(false,true)){
+            speechStream=new NightSpeechStream(decoding,()->speech.open(context),()->decodingNow.set(false));
+            streamingUtterance=true;
+            // If the previous utterance was still finishing, catch up from this
+            // utterance's own PCM once the worker becomes available.
+            speechStream.accept(utterance.toByteArray());
+        }
     }
     private byte[] flatten() {
         byte[] pcm=new byte[frames.size()*6400];int offset=0;
@@ -139,10 +153,12 @@ public final class NightDetector implements AutoCloseable {
         float noise=Math.max(scores[468],scores[47]);
         return noise>.45f?"unknown":null;
     }
-    @Override public void close() {
-        closed=true;generation++;analysis.getQueue().clear();
-        try{analysis.execute(()->{if(model!=null)model.close();});}catch(RejectedExecutionException ignored){}
+    @Override public synchronized void close() {
+        if(closed)return;
+        closed=true;generation++;cancelSpeech();analysis.getQueue().clear();
+        // Finish the capture worker before closing ASR: an in-flight classifier
+        // may still be handing its last chunk to the decoding worker.
+        analysis.execute(()->{cancelSpeech();if(model!=null)model.close();decoding.execute(speech::close);decoding.shutdown();});
         analysis.shutdown();
-        decoding.execute(speech::close);decoding.shutdown();
     }
 }

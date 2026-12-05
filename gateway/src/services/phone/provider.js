@@ -10,19 +10,28 @@ export function createPhoneProvider({allowPaidCalls=false,apiKey=process.env.ELE
   }
   return {ready,
     async listen(onEvent,signal,timed=false) {
-      const {token}=await(await post('single-use-token/realtime_scribe',{},signal)).json();
-      if(typeof token!=='string'||!token)throw Error('phone_provider_invalid');
-      const url=new URL('wss://api.elevenlabs.io/v1/speech-to-text/realtime');
-      for(const [key,value] of Object.entries({token,model_id:'scribe_v2_realtime',audio_format:'pcm_16000',commit_strategy:'vad',...(timed?{include_timestamps:'true'}:{filter_background_audio:'true'}),keepalive_interval_ms:'5000'}))url.searchParams.set(key,value);
+      if(!ready)throw Error('phone_provider_closed');
       if(signal?.aborted)throw Error('phone_cancelled');
-      const socket=new WebSocketImpl(url);let closed=false;
-      const close=()=>{closed=true;socket.close();};signal?.addEventListener('abort',close,{once:true});
+      const url=new URL('wss://api.elevenlabs.io/v1/speech-to-text/realtime');
+      for(const [key,value] of Object.entries({model_id:'scribe_v2_realtime',audio_format:'pcm_16000',commit_strategy:'vad',...(timed?{include_timestamps:'true'}:{filter_background_audio:'true'}),keepalive_interval_ms:'5000'}))url.searchParams.set(key,value);
+      // Gateway already owns the credential. Node 24's WebSocket supports server
+      // handshake headers; client-only temporary tokens add an unnecessary RTT.
+      const socket=new WebSocketImpl(url,{headers:{'xi-api-key':apiKey}});let closed=false,cancelOpening;
+      const close=()=>{if(closed)return;closed=true;signal?.removeEventListener('abort',close);cancelOpening?.();socket.close();};
+      if(signal?.aborted){close();throw Error('phone_cancelled');}
+      signal?.addEventListener('abort',close,{once:true});
       await new Promise((resolve,reject)=>{
-        const fail=()=>{clearTimeout(timeout);close();reject(Error('phone_stt_failed'));};
+        const finish=error=>{
+          clearTimeout(timeout);cancelOpening=null;
+          socket.removeEventListener('open',opened);socket.removeEventListener('error',fail);socket.removeEventListener('close',ended);
+          if(error){close();reject(error);}else resolve();
+        };
+        const opened=()=>finish(),fail=()=>finish(Error('phone_stt_failed')),ended=()=>finish(Error('phone_stt_closed'));
         const timeout=setTimeout(fail,15000);
-        socket.addEventListener('open',()=>{clearTimeout(timeout);if(closed)reject(Error('phone_cancelled'));else resolve();},{once:true});
+        cancelOpening=()=>finish(Error('phone_cancelled'));
+        socket.addEventListener('open',opened,{once:true});
         socket.addEventListener('error',fail,{once:true});
-        socket.addEventListener('close',()=>{clearTimeout(timeout);reject(Error('phone_stt_closed'));},{once:true});
+        socket.addEventListener('close',ended,{once:true});
       });
       socket.addEventListener('message',event=>{
         if(closed)return;

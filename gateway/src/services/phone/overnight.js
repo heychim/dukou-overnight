@@ -95,7 +95,15 @@ export function allowsNightEnd(call, userSegment) {
   if (previous?.role !== 'assistant') return false;
   const heardAt = Date.parse(call.connected_at) + previous.end_ms;
   if (heardAt < Date.parse(call.overnight?.watchAt)) return false;
-  const lastSentence = previous.text.trim().match(/[^。！？!?]+[？?]?$/u)?.[0]?.trim() || '';
+  let heardQuestion=previous.text;
+  if(previous.turn_id){
+    for(let i=index-2;i>=0;i--){
+      const part=call.lines[i];
+      if(part.role!=='assistant' || part.turn_id!==previous.turn_id)break;
+      heardQuestion=part.text+heardQuestion;
+    }
+  }
+  const lastSentence = heardQuestion.trim().match(/[^。！？!?]+[？?]?$/u)?.[0]?.trim() || '';
   if (!/(?:[?？]|吗|么|好不好)$/u.test(lastSentence)) return false;
   return /(?:挂(?:断|了|电话)?|结束(?:同眠|通话)|起床(?:了)?)[，,\s]*(?:吗|么|好不好|好吗)?[？?]?$/u.test(lastSentence)
     && !/(?:不想|不要|不打算|不用|别|不|没)(?:挂|结束|起床)/u.test(lastSentence);

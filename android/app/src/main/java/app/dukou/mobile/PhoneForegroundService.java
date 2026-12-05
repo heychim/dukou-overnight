@@ -87,6 +87,7 @@ public final class PhoneForegroundService extends Service {
     }
     private void emit(JSONObject event){try{event.put("callId",id);AndroidPhonePlugin.emit(event);}catch(JSONException ignored){}}
     private void listen(){
+        long retryDelay=800;
         while(!closed&&!ending){
             HttpURLConnection connection=null;
             try{
@@ -100,15 +101,17 @@ public final class PhoneForegroundService extends Service {
                     String line;
                     while(!closed && (line=reader.readLine())!=null){
                         if(line.length()>3000000)throw new IOException();
-                        if(line.startsWith("data: "))event(new JSONObject(line.substring(6)));
+                        if(line.startsWith("data: ")){event(new JSONObject(line.substring(6)));if(night!=null&&!night.watching())retryDelay=800;}
                         n=night;if(n!=null&&!n.wantsStream())break;
                     }
                 }
+                // EOF can also be a dropped connection. Back off unless quiet watch intentionally detached.
+                if(!closed&&!ending && night!=null && night.wantsStream())throw new IOException("phone_stream_closed");
             }catch(Exception failure){
                 if(closed||ending)return;
                 if(night==null){fail();return;}
                 night.lost();
-                try{Thread.sleep(800);}catch(InterruptedException stopped){return;}
+                try{Thread.sleep(retryDelay);retryDelay=Math.min(15000,retryDelay*2);}catch(InterruptedException stopped){return;}
             }finally{if(connection!=null)connection.disconnect();if(streamConnection==connection)streamConnection=null;}
             if(!closed&&!ending && night==null){fail();return;}
             if(!closed&&!ending && night!=null && !night.watching())night.lost();
@@ -157,7 +160,7 @@ public final class PhoneForegroundService extends Service {
         PendingIntent content=open==null?null:PendingIntent.getActivity(this,NOTICE,open.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop=PendingIntent.getService(this,NOTICE,new Intent(this,PhoneForegroundService.class).setAction("hangup"),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         Notification notice=new NotificationCompat.Builder(this,"phone_calls").setSmallIcon(android.R.drawable.sym_action_call)
-            .setContentTitle(watch?"同眠 · 守夜中":"同眠 · 交流中").setContentText(muted?"麦克风已静音":watch?"手机正在本地监听":"点按返回通话")
+            .setContentTitle(n.recovering()?"同眠 · 正在恢复通话":watch?"同眠 · 守夜中":"同眠 · 交流中").setContentText(muted?"麦克风已静音":n.recovering()?"等待连接恢复":watch?"手机正在本地监听":"点按返回通话")
             .setContentIntent(content).setOngoing(true).setOnlyAlertOnce(true).addAction(android.R.drawable.ic_menu_close_clear_cancel,"结束同眠",stop).build();
         try{getSystemService(NotificationManager.class).notify(NOTICE,notice);}catch(SecurityException ignored){}
     }

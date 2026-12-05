@@ -4,19 +4,9 @@ import AttachLens from '../chatImages/AttachLens.jsx';
 import {chatPanelStyle} from '../appearance/useChatPanelStyle.js';
 
 const glass = chatPanelStyle(null, 'dark', 1);
-const captionGroup = line => line.role === 'assistant' ? line.id.split(':')[0] : line.id;
+import {transcriptRows} from '../phone/transcript.js';
 
-export function captionRows(lines = []) {
-  const result = [];
-  for (const line of lines) {
-    if (!line.text || !['assistant','user'].includes(line.role)) continue;
-    const previous = result.at(-1);
-    const id = captionGroup(line);
-    if (line.role === 'assistant' && previous?.role === line.role && previous.id === id) { previous.text += line.text; previous.lastId=line.id; }
-    else result.push({id, lastId:line.id, role:line.role, text:line.text});
-  }
-  return result;
-}
+export const captionRows = transcriptRows;
 
 import {useOvernightLocale} from '../../i18n/overnight.js';
 
